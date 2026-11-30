@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 
 #include "move_order.hpp"
@@ -18,6 +19,9 @@
 namespace {
 constexpr int32_t INF{32000};
 constexpr int32_t MATE_BOUND{MATE - MAX_PLY};
+// Aspiration windows: initial half-width (centipawns) and first depth used.
+constexpr int32_t ASPIRATION_DELTA{25};
+constexpr int ASPIRATION_MIN_DEPTH{4};
 
 // Mate scores are root-relative in search, node-relative in the TT.
 constexpr auto toTT(int32_t score, int ply) -> int32_t {
@@ -243,11 +247,10 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
   return best;
 }
 
-auto rootSearch(Position& pos, int depth, Move pv_move, SearchContext& ctx)
-    -> SearchResult {
+auto rootSearch(Position& pos, int depth, int32_t alpha, int32_t beta,
+                Move pv_move, SearchContext& ctx) -> SearchResult {
   SearchResult result{.score = -INF, .depth = static_cast<int16_t>(depth)};
 
-  int32_t alpha = -INF;
   MoveList moves;
   bool legal_moves_left = false;
   generatePseudoLegalMoves(pos, moves);
@@ -269,11 +272,11 @@ auto rootSearch(Position& pos, int depth, Move pv_move, SearchContext& ctx)
     legal_moves_left = true;
     int32_t score{};
     if (moves_searched == 0) {
-      score = -negamax(pos, depth - 1, -INF, -alpha, 1, ctx, true);
+      score = -negamax(pos, depth - 1, -beta, -alpha, 1, ctx, true);
     } else {
       score = -negamax(pos, depth - 1, -alpha - 1, -alpha, 1, ctx, true);
-      if (score > alpha) {
-        score = -negamax(pos, depth - 1, -INF, -alpha, 1, ctx, true);
+      if (score > alpha && score < beta) {
+        score = -negamax(pos, depth - 1, -beta, -alpha, 1, ctx, true);
       }
     }
     ++moves_searched;
@@ -286,6 +289,9 @@ auto rootSearch(Position& pos, int depth, Move pv_move, SearchContext& ctx)
       result.best_move = move;
     }
     alpha = std::max(alpha, score);
+    if (alpha >= beta) {
+      break;
+    }
   }
   if (!legal_moves_left) {
     result.score = inCheck(pos, pos.sideToMove()) ? -MATE : 0;
@@ -299,7 +305,32 @@ auto search(Position& pos, const SearchLimits& limits, TranspositionTable& tt,
   SearchResult result{};
   SearchContext ctx{.limits = limits, .tt = &tt, .stop = &stop};
   for (int d = 1; d <= limits.depth; ++d) {
-    const SearchResult iter = rootSearch(pos, d, result.best_move, ctx);
+    int32_t delta{ASPIRATION_DELTA};
+    int32_t alpha{-INF};
+    int32_t beta{INF};
+    if (d >= ASPIRATION_MIN_DEPTH && std::abs(result.score) < MATE_BOUND) {
+      alpha = std::max(result.score - delta, -INF);
+      beta = std::min(result.score + delta, INF);
+    }
+    Move pv_move = result.best_move;
+    SearchResult iter{};
+    // Re-search with a wider window until the score lands inside it.
+    while (true) {
+      iter = rootSearch(pos, d, alpha, beta, pv_move, ctx);
+      if (isStopped(ctx)) {
+        break;
+      }
+      if (iter.score <= alpha) {
+        beta = (alpha + beta) / 2;
+        alpha = std::max(iter.score - delta, -INF);
+      } else if (iter.score >= beta) {
+        beta = std::min(iter.score + delta, INF);
+        pv_move = iter.best_move;
+      } else {
+        break;
+      }
+      delta += delta / 2;
+    }
     if (isStopped(ctx)) {
       break;
     }

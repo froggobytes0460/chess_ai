@@ -239,6 +239,7 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
   const int32_t alpha_orig = alpha;
   int32_t best = -INF;
   Move best_move{};
+  int moves_searched{};
   bool legal_moves_left = false;
   MoveList moves;
   generatePseudoLegalMoves(pos, moves);
@@ -257,8 +258,31 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
       continue;
     }
     legal_moves_left = true;
-    const int32_t score =
-        -negamax(pos, depth - 1, -beta, -alpha, ply + 1, ctx, true);
+    const bool quiet = !move.isCapture() && !move.isPromotion();
+    int32_t score{};
+    if (moves_searched == 0) {
+      // PV move: full window, full depth.
+      score = -negamax(pos, depth - 1, -beta, -alpha, ply + 1, ctx, true);
+    } else {
+      int r = 0;
+      if (depth >= 3 && moves_searched >= 4 && !in_check &&
+          !inCheck(pos, pos.sideToMove()) && quiet) {
+        r = 1;
+      }
+      // Null window, maybe reduced.
+      score =
+          -negamax(pos, depth - 1 - r, -alpha - 1, -alpha, ply + 1, ctx, true);
+      // Reduced search beat alpha: verify at full depth, null window.
+      if (score > alpha && r > 0) {
+        score =
+            -negamax(pos, depth - 1, -alpha - 1, -alpha, ply + 1, ctx, true);
+      }
+      // Full depth beat alpha inside window: real PV candidate, full window.
+      if (score > alpha && score < beta) {
+        score = -negamax(pos, depth - 1, -beta, -alpha, ply + 1, ctx, true);
+      }
+    }
+    ++moves_searched;
     pos.undoMove(move, state);
     if (isStopped(ctx)) {
       return 0;
@@ -303,6 +327,7 @@ auto rootSearch(Position& pos, int depth, Move pv_move, SearchContext& ctx)
   ScoreList scores;
   scoreMoves(pos, moves, scores, pv_move, ctx, 0);
 
+  int moves_searched{};
   for (size_t i = 0; i < moves.size(); ++i) {
     pickNext(moves, scores, i);
     const Move move = moves[i];
@@ -315,7 +340,16 @@ auto rootSearch(Position& pos, int depth, Move pv_move, SearchContext& ctx)
       continue;
     }
     legal_moves_left = true;
-    const int32_t score = -negamax(pos, depth - 1, -INF, -alpha, 1, ctx, true);
+    int32_t score{};
+    if (moves_searched == 0) {
+      score = -negamax(pos, depth - 1, -INF, -alpha, 1, ctx, true);
+    } else {
+      score = -negamax(pos, depth - 1, -alpha - 1, -alpha, 1, ctx, true);
+      if (score > alpha) {
+        score = -negamax(pos, depth - 1, -INF, -alpha, 1, ctx, true);
+      }
+    }
+    ++moves_searched;
     pos.undoMove(move, state);
     if (isStopped(ctx)) {
       return result;

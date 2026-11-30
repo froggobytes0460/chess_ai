@@ -6,34 +6,33 @@
 #include <chess_ai/core/move.hpp>
 #include <chess_ai/core/move_list.hpp>
 #include <chess_ai/core/types.hpp>
+#include <chess_ai/search/see.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
 
 namespace {
-constexpr std::array<int32_t, 6> ORDER_VALUE{10, 9, 5, 3, 3, 1};
 constexpr int32_t PV_SCORE{1'000'000};
 constexpr int32_t PROMO_BONUS{10'000};
-constexpr int32_t CAPTURE_BASE{100'000};
+// Winning/equal captures (SEE >= 0) sort above killers; losing ones below all
+// quiets (history scores are never negative). MVV-LVA term spans +-20'000.
+constexpr int32_t GOOD_CAPTURE_BASE{200'000};
+constexpr int32_t BAD_CAPTURE_BASE{-200'000};
 constexpr int32_t KILLER_1_SCORE{90'000};
 constexpr int32_t KILLER_2_SCORE{80'000};
 constexpr int32_t MAX_HISTORY{16'384};
 
-constexpr auto orderValue(PieceType type) -> int32_t {
-  return ORDER_VALUE[static_cast<size_t>(type)];
-}
 auto scoreMove(const Position& pos, const OrderTables& tables, Move move,
                int ply) -> int32_t {
   int32_t score{};
   if (move.isCapture()) {
-    const PieceType victim = move.flag() == MoveFlag::EN_PASSANT
-                                 ? PieceType::PAWN
-                                 : typeOf(pos.pieceAt(move.to()));
+    const PieceType victim = typeOf(pos.pieceAt(pos.captureSquare(move)));
     const PieceType attacker = typeOf(pos.pieceAt(move.from()));
-    score += CAPTURE_BASE + (orderValue(victim) * 10) - orderValue(attacker);
+    score += (seeGe(pos, move, 0) ? GOOD_CAPTURE_BASE : BAD_CAPTURE_BASE) +
+             (seeValue(victim) * 10) - seeValue(attacker);
   }
   if (move.isPromotion()) {
-    score += PROMO_BONUS + orderValue(move.promotionType());
+    score += PROMO_BONUS + seeValue(move.promotionType());
   }
   if (move.isPromotion() || move.isCapture()) {
     return score;

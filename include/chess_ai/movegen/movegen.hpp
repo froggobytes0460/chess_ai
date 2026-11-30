@@ -16,6 +16,11 @@ void generatePseudoLegalMoves(const Position& position, MoveList& out);
 // to `out`.
 void generateCaptureMoves(const Position& position, MoveList& out);
 
+// Returns pieces of both colors attacking `sq`, with sliders seeing through
+// everything not in `occ`. Pieces outside `occ` are not masked out.
+[[nodiscard]] auto attackersTo(const Position& position, Square sq,
+                               BitBoard occ) -> BitBoard;
+
 // Checks if a position is attacked by a color at a certain square.
 auto isSquareAttacked(const Position& position, Square sq, Color by) -> bool;
 

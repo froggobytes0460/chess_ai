@@ -38,6 +38,7 @@ add_chess_test(test_attacks_sliding ./movegen/test_attacks_sliding.cpp)
 add_chess_test(test_movegen ./movegen/test_movegen.cpp)
 add_chess_test(test_in_check ./movegen/test_in_check.cpp)
 add_chess_test(test_capture_gen ./movegen/test_capture_gen.cpp)
+add_chess_test(test_attackers_to ./movegen/test_attackers_to.cpp)
 
 # perft
 add_chess_test(test_perft ./perft/test_perft.cpp)
@@ -50,6 +51,7 @@ add_chess_test(test_search ./search/test_search.cpp)
 add_chess_test(test_search_limits ./search/test_search_limits.cpp)
 add_chess_test(test_search_tt ./search/test_search_tt.cpp)
 add_chess_test(test_tt ./search/test_tt.cpp)
+add_chess_test(test_see ./search/test_see.cpp)
 
 # uci
 add_chess_test(test_move_conv ./uci/test_move_conv.cpp)

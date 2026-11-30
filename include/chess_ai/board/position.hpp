@@ -79,6 +79,17 @@ class Position {
     return side_to_move_;
   }
 
+  // Returns the square of the piece `move` captures when played by the side to
+  // move: `move.to()`, except en passant (the pawn behind `move.to()`).
+  [[nodiscard]] constexpr auto captureSquare(Move move) const -> Square {
+    if (move.flag() != MoveFlag::EN_PASSANT) {
+      return move.to();
+    }
+    constexpr int RANK{8};
+    const int behind{side_to_move_ == Color::WHITE ? -RANK : RANK};
+    return static_cast<Square>(static_cast<int>(move.to()) + behind);
+  }
+
   // Returns castling rights bit storage as a 1-byte unsigned integer
   [[nodiscard]] constexpr auto castlingRightsBits() const -> uint8_t {
     return castling_rights_bits_;

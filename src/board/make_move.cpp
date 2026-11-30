@@ -44,11 +44,6 @@ constexpr auto forward(Color color) -> int {
   return color == Color::WHITE ? 8 : -8;
 }
 
-// Square of the pawn captured when `us` captures en passant onto `to`.
-constexpr auto enPassantCaptureSquare(Square to, Color us) -> Square {
-  return offset(to, -forward(us));
-}
-
 // Rook squares for a castling move whose king lands on `king_to`.
 constexpr auto castlingRookMove(Move move) -> std::pair<Square, Square> {
   const Square king_to = move.to();
@@ -65,9 +60,7 @@ auto Position::makeMove(Move move) -> MoveState {
   history_[history_count_++] = zobrist_key_;
 
   const Color us = side_to_move_;
-  const Square capture_sq = (move.flag() == MoveFlag::EN_PASSANT)
-                                ? enPassantCaptureSquare(move.to(), us)
-                                : move.to();
+  const Square capture_sq = captureSquare(move);
   const PieceType moving_type = typeOf(pieceAt(move.from()));
 
   const MoveState state{
@@ -121,9 +114,7 @@ void Position::undoMove(Move move, MoveState move_state) {
   --history_count_;
   side_to_move_ = opposite(side_to_move_);
   Color us = side_to_move_;
-  const Square capture_sq = (move.flag() == MoveFlag::EN_PASSANT)
-                                ? enPassantCaptureSquare(move.to(), us)
-                                : move.to();
+  const Square capture_sq = captureSquare(move);
   if (us == Color::BLACK) {
     --full_move_counter_;
   }

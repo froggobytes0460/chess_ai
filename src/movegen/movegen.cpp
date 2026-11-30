@@ -297,29 +297,31 @@ void generateCaptureMoves(const Position& position, MoveList& out) {
   generateMoves<GenType::CAPTURES>(position, out);
 }
 
-auto isSquareAttacked(const Position& position, Square sq, Color by) -> bool {
-  const BitBoard occ{position.occupiedAll()};
-  const BitBoard queens{position.pieces(by, PieceType::QUEEN)};
-  const Color defender = opposite(by);
+auto attackersTo(const Position& position, Square sq, BitBoard occ)
+    -> BitBoard {
+  const BitBoard rooks{position.pieces(Color::WHITE, PieceType::ROOK) |
+                       position.pieces(Color::BLACK, PieceType::ROOK)};
+  const BitBoard bishops{position.pieces(Color::WHITE, PieceType::BISHOP) |
+                         position.pieces(Color::BLACK, PieceType::BISHOP)};
+  const BitBoard queens{position.pieces(Color::WHITE, PieceType::QUEEN) |
+                        position.pieces(Color::BLACK, PieceType::QUEEN)};
+  const BitBoard knights{position.pieces(Color::WHITE, PieceType::KNIGHT) |
+                         position.pieces(Color::BLACK, PieceType::KNIGHT)};
+  const BitBoard kings{position.pieces(Color::WHITE, PieceType::KING) |
+                       position.pieces(Color::BLACK, PieceType::KING)};
 
-  if ((pawnAttacks(defender, sq) & position.pieces(by, PieceType::PAWN)) != 0) {
-    return true;
-  }
-  if ((knightAttacks(sq) & position.pieces(by, PieceType::KNIGHT)) != 0) {
-    return true;
-  }
-  if ((kingAttacks(sq) & position.pieces(by, PieceType::KING)) != 0) {
-    return true;
-  }
-  if ((bishopAttacks(sq, occ) &
-       (position.pieces(by, PieceType::BISHOP) | queens)) != 0) {
-    return true;
-  }
-  if ((rookAttacks(sq, occ) &
-       (position.pieces(by, PieceType::ROOK) | queens)) != 0) {
-    return true;
-  }
-  return false;
+  return (pawnAttacks(Color::BLACK, sq) &
+          position.pieces(Color::WHITE, PieceType::PAWN)) |
+         (pawnAttacks(Color::WHITE, sq) &
+          position.pieces(Color::BLACK, PieceType::PAWN)) |
+         (knightAttacks(sq) & knights) | (kingAttacks(sq) & kings) |
+         (bishopAttacks(sq, occ) & (bishops | queens)) |
+         (rookAttacks(sq, occ) & (rooks | queens));
+}
+
+auto isSquareAttacked(const Position& position, Square sq, Color by) -> bool {
+  return (attackersTo(position, sq, position.occupiedAll()) &
+          position.occupied(by)) != 0;
 }
 
 auto inCheck(const Position& position, Color color) -> bool {

@@ -18,7 +18,8 @@ struct OrderTables {
 
 using ScoreList = std::array<int32_t, MoveList::CAPACITY>;
 
-// Order: PV move, captures/promotions (MVV-LVA), killers, history.
+// Order: PV move, SEE-winning captures/promotions (MVV-LVA), killers, history,
+// SEE-losing captures.
 void scoreMoves(const Position& pos, const MoveList& move_list,
                 ScoreList& score_list, Move pv_move, const OrderTables& tables,
                 int ply);

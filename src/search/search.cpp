@@ -22,6 +22,9 @@ constexpr int32_t MATE_BOUND{MATE - MAX_PLY};
 // Aspiration windows: initial half-width (centipawns) and first depth used.
 constexpr int32_t ASPIRATION_DELTA{25};
 constexpr int ASPIRATION_MIN_DEPTH{4};
+// Reverse futility pruning: max depth and margin per ply (centipawns).
+constexpr int RFP_MAX_DEPTH{7};
+constexpr int32_t RFP_MARGIN{100};
 
 // Mate scores are root-relative in search, node-relative in the TT.
 constexpr auto toTT(int32_t score, int ply) -> int32_t {
@@ -153,11 +156,23 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
     }
   }
 
+  const bool pv_node = beta - alpha > 1;
+  // Static eval is meaningless in check; -INF disables eval-based pruning.
+  const int32_t static_eval = in_check ? -INF : evaluate(pos);
+
+  // Reverse futility pruning: eval so far above beta that opponent cannot
+  // recover within remaining depth.
+  if (!pv_node && !in_check && depth <= RFP_MAX_DEPTH &&
+      std::abs(beta) < MATE_BOUND &&
+      static_eval - (RFP_MARGIN * depth) >= beta) {
+    return static_eval;
+  }
+
   const Color us = pos.sideToMove();
   const bool has_pieces = (pos.occupied(us) ^ pos.pieces(us, PieceType::PAWN) ^
                            pos.pieces(us, PieceType::KING)) != 0;
   if (allow_null && !in_check && depth >= 3 && has_pieces &&
-      evaluate(pos) >= beta) {
+      static_eval >= beta) {
     constexpr int R = 3;
     const MoveState state = pos.makeNullMove();
     const int32_t score =

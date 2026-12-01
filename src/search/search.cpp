@@ -25,6 +25,9 @@ constexpr int ASPIRATION_MIN_DEPTH{4};
 // Reverse futility pruning: max depth and margin per ply (centipawns).
 constexpr int RFP_MAX_DEPTH{7};
 constexpr int32_t RFP_MARGIN{100};
+// Futility pruning: max depth and margin per ply (centipawns).
+constexpr int FP_MAX_DEPTH{3};
+constexpr int32_t FP_MARGIN{150};
 
 // Mate scores are root-relative in search, node-relative in the TT.
 constexpr auto toTT(int32_t score, int ply) -> int32_t {
@@ -186,6 +189,12 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
     }
   }
 
+  // Futility pruning: quiet moves cannot lift a hopeless static eval above
+  // alpha within remaining depth.
+  const bool futile = !pv_node && !in_check && depth <= FP_MAX_DEPTH &&
+                      std::abs(alpha) < MATE_BOUND &&
+                      static_eval + (FP_MARGIN * depth) <= alpha;
+
   const int32_t alpha_orig = alpha;
   int32_t best = -INF;
   Move best_move{};
@@ -209,14 +218,20 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
     }
     legal_moves_left = true;
     const bool quiet = !move.isCapture() && !move.isPromotion();
+    const bool gives_check = inCheck(pos, pos.sideToMove());
+    // Keep first move so best stays a real searched score.
+    if (futile && quiet && !gives_check && moves_searched > 0) {
+      pos.undoMove(move, state);
+      continue;
+    }
     int32_t score{};
     if (moves_searched == 0) {
       // PV move: full window, full depth.
       score = -negamax(pos, depth - 1, -beta, -alpha, ply + 1, ctx, true);
     } else {
       int r = 0;
-      if (depth >= 3 && moves_searched >= 4 && !in_check &&
-          !inCheck(pos, pos.sideToMove()) && quiet) {
+      if (depth >= 3 && moves_searched >= 4 && !in_check && !gives_check &&
+          quiet) {
         r = 1;
       }
       // Null window, maybe reduced.

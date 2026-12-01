@@ -89,6 +89,10 @@ auto quiescence(Position& pos, int32_t alpha, int32_t beta, int ply,
 
   for (size_t i = 0; i < capture_moves.size(); ++i) {
     pickNext(capture_moves, scores, i);
+    // Best-first order: once a SEE-losing capture comes up, the rest are too.
+    if (isLosingCaptureScore(scores[i])) {
+      break;
+    }
     const Move move = capture_moves[i];
     const MoveState state = pos.makeMove(move);
     if (inCheck(pos, opposite(pos.sideToMove()))) {

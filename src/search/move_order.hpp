@@ -24,6 +24,12 @@ void scoreMoves(const Position& pos, const MoveList& move_list,
                 ScoreList& score_list, Move pv_move, const OrderTables& tables,
                 int ply);
 
+// True if `score` (from `scoreMoves`, not the PV move) marks a SEE-losing
+// capture. Only those score below zero: history scores are never negative.
+[[nodiscard]] constexpr auto isLosingCaptureScore(int32_t score) -> bool {
+  return score < 0;
+}
+
 // Selection sort step: swap best-scored move of [i, size) into slot i.
 void pickNext(MoveList& move_list, ScoreList& score_list, size_t i);
 

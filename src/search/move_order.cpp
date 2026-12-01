@@ -14,8 +14,8 @@
 namespace {
 constexpr int32_t PV_SCORE{1'000'000};
 constexpr int32_t PROMO_BONUS{10'000};
-// Winning/equal captures (SEE >= 0) sort above killers; losing ones below all
-// quiets (history scores are never negative). MVV-LVA term spans +-20'000.
+// Winning/equal captures (SEE >= 0) sort above killers. MVV-LVA term spans
+// +-20'000, so losing captures stay negative (see `isLosingCaptureScore`).
 constexpr int32_t GOOD_CAPTURE_BASE{200'000};
 constexpr int32_t BAD_CAPTURE_BASE{-200'000};
 constexpr int32_t KILLER_1_SCORE{90'000};
@@ -28,7 +28,9 @@ auto scoreMove(const Position& pos, const OrderTables& tables, Move move,
   if (move.isCapture()) {
     const PieceType victim = typeOf(pos.pieceAt(pos.captureSquare(move)));
     const PieceType attacker = typeOf(pos.pieceAt(move.from()));
-    score += (seeGe(pos, move, 0) ? GOOD_CAPTURE_BASE : BAD_CAPTURE_BASE) +
+    // SEE ignores promotion gain, so promotion captures always count as good.
+    const bool good = move.isPromotion() || seeGe(pos, move, 0);
+    score += (good ? GOOD_CAPTURE_BASE : BAD_CAPTURE_BASE) +
              (seeValue(victim) * 10) - seeValue(attacker);
   }
   if (move.isPromotion()) {

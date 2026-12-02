@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chess_ai/board/position.hpp>
+#include <chess_ai/core/bitops.hpp>
 #include <chess_ai/core/move.hpp>
 #include <chess_ai/core/move_list.hpp>
 #include <chess_ai/core/types.hpp>
@@ -93,6 +94,13 @@ auto quiescence(Position& pos, int32_t alpha, int32_t beta, int ply,
   ScoreList scores;
   scoreMoves(pos, capture_moves, scores, Move{}, ctx.order, ply);
 
+  BitBoard pinned{0};
+  bool in_check = false;
+  if (capture_moves.size() != 0) {
+    pinned = pinnedPieces(pos, pos.sideToMove());
+    in_check = inCheck(pos, pos.sideToMove());
+  }
+
   for (size_t i = 0; i < capture_moves.size(); ++i) {
     pickNext(capture_moves, scores, i);
     // Best-first order: once a SEE-losing capture comes up, the rest are too.
@@ -100,8 +108,9 @@ auto quiescence(Position& pos, int32_t alpha, int32_t beta, int ply,
       break;
     }
     const Move move = capture_moves[i];
+    const bool check_legal = needsLegalityCheck(pos, move, pinned, in_check);
     const MoveState state = pos.makeMove(move);
-    if (inCheck(pos, opposite(pos.sideToMove()))) {
+    if (check_legal && inCheck(pos, opposite(pos.sideToMove()))) {
       pos.undoMove(move, state);
       if (isStopped(ctx)) {
         return 0;
@@ -204,13 +213,15 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
   generatePseudoLegalMoves(pos, moves);
   ScoreList scores;
   scoreMoves(pos, moves, scores, tt_move, ctx.order, ply);
+  const BitBoard pinned{pinnedPieces(pos, us)};
 
   for (size_t i = 0; i < moves.size(); ++i) {
     pickNext(moves, scores, i);
     const Move move = moves[i];
+    const bool check_legal = needsLegalityCheck(pos, move, pinned, in_check);
     const MoveState state = pos.makeMove(move);
     ctx.tt->prefetch(pos.zobristKey());
-    if (inCheck(pos, opposite(pos.sideToMove()))) {
+    if (check_legal && inCheck(pos, opposite(pos.sideToMove()))) {
       pos.undoMove(move, state);
       if (isStopped(ctx)) {
         return 0;
@@ -291,14 +302,17 @@ auto rootSearch(Position& pos, int depth, int32_t alpha, int32_t beta,
   generatePseudoLegalMoves(pos, moves);
   ScoreList scores;
   scoreMoves(pos, moves, scores, pv_move, ctx.order, 0);
+  const BitBoard pinned{pinnedPieces(pos, pos.sideToMove())};
+  const bool in_check = inCheck(pos, pos.sideToMove());
 
   int moves_searched{};
   for (size_t i = 0; i < moves.size(); ++i) {
     pickNext(moves, scores, i);
     const Move move = moves[i];
+    const bool check_legal = needsLegalityCheck(pos, move, pinned, in_check);
     const MoveState state = pos.makeMove(move);
     ctx.tt->prefetch(pos.zobristKey());
-    if (inCheck(pos, opposite(pos.sideToMove()))) {
+    if (check_legal && inCheck(pos, opposite(pos.sideToMove()))) {
       pos.undoMove(move, state);
       if (isStopped(ctx)) {
         return result;
@@ -330,7 +344,7 @@ auto rootSearch(Position& pos, int depth, int32_t alpha, int32_t beta,
     }
   }
   if (!legal_moves_left) {
-    result.score = inCheck(pos, pos.sideToMove()) ? -MATE : 0;
+    result.score = in_check ? -MATE : 0;
   }
   return result;
 }

@@ -330,3 +330,38 @@ auto inCheck(const Position& position, Color color) -> bool {
 
   return isSquareAttacked(position, king_sq, opposite(color));
 }
+
+auto pinnedPieces(const Position& position, Color color) -> BitBoard {
+  const Color them = opposite(color);
+  const Square king_sq = getLSB(position.pieces(color, PieceType::KING));
+  const BitBoard occ{position.occupiedAll()};
+  const BitBoard own{position.occupied(color)};
+  const BitBoard queens{position.pieces(them, PieceType::QUEEN)};
+  const BitBoard rook_like{position.pieces(them, PieceType::ROOK) | queens};
+  const BitBoard bishop_like{position.pieces(them, PieceType::BISHOP) | queens};
+
+  // Own first blockers on king rays; enemy slider seen through one of them
+  // pins it. Pinner and king are collinear, so their rays only meet between
+  // them.
+  BitBoard pinned{0};
+  const BitBoard rook_rays{rookAttacks(king_sq, occ)};
+  const BitBoard rook_blockers{rook_rays & own};
+  BitBoard pinners{rookAttacks(king_sq, occ ^ rook_blockers) & rook_like};
+  while (pinners != 0) {
+    pinned |= rookAttacks(popLSB(pinners), occ) & rook_blockers;
+  }
+  const BitBoard bishop_rays{bishopAttacks(king_sq, occ)};
+  const BitBoard bishop_blockers{bishop_rays & own};
+  pinners = bishopAttacks(king_sq, occ ^ bishop_blockers) & bishop_like;
+  while (pinners != 0) {
+    pinned |= bishopAttacks(popLSB(pinners), occ) & bishop_blockers;
+  }
+  return pinned;
+}
+
+auto needsLegalityCheck(const Position& position, Move move, BitBoard pinned,
+                        bool in_check) -> bool {
+  return in_check || move.flag() == MoveFlag::EN_PASSANT ||
+         getBit(pinned, move.from()) ||
+         typeOf(position.pieceAt(move.from())) == PieceType::KING;
+}

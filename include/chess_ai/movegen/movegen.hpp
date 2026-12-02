@@ -27,4 +27,14 @@ auto isSquareAttacked(const Position& position, Square sq, Color by) -> bool;
 // Checks if a color is in check.
 auto inCheck(const Position& position, Color color) -> bool;
 
+// Returns pieces of `color` pinned to its own king by enemy sliders.
+[[nodiscard]] auto pinnedPieces(const Position& position, Color color)
+    -> BitBoard;
+
+// True if pseudo-legal `move` (side to move) can leave own king in check, so
+// make + `inCheck` test is needed: king move, side in check, en passant, or
+// pinned mover. False means `move` is legal. `pinned` from `pinnedPieces`.
+[[nodiscard]] auto needsLegalityCheck(const Position& position, Move move,
+                                      BitBoard pinned, bool in_check) -> bool;
+
 #endif  // !CHESS_AI_MOVEGEN_MOVEGEN_HPP

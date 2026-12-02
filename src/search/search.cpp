@@ -209,6 +209,7 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
     pickNext(moves, scores, i);
     const Move move = moves[i];
     const MoveState state = pos.makeMove(move);
+    ctx.tt->prefetch(pos.zobristKey());
     if (inCheck(pos, opposite(pos.sideToMove()))) {
       pos.undoMove(move, state);
       if (isStopped(ctx)) {
@@ -296,6 +297,7 @@ auto rootSearch(Position& pos, int depth, int32_t alpha, int32_t beta,
     pickNext(moves, scores, i);
     const Move move = moves[i];
     const MoveState state = pos.makeMove(move);
+    ctx.tt->prefetch(pos.zobristKey());
     if (inCheck(pos, opposite(pos.sideToMove()))) {
       pos.undoMove(move, state);
       if (isStopped(ctx)) {

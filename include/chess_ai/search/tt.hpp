@@ -30,6 +30,10 @@ class TranspositionTable {
   void resize(size_t mb);
   void clear();
   [[nodiscard]] auto probe(uint64_t key) const -> std::optional<TTEntry>;
+  // Hint CPU to pull `key`'s entry into cache before `probe`/`store`.
+  void prefetch(uint64_t key) const {
+    __builtin_prefetch(&entries_[key & mask_]);
+  }
   void store(uint64_t key, Move move, int32_t score, int depth, Bound bound);
 };
 

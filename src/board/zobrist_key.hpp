@@ -4,7 +4,6 @@
 #include <array>
 #include <cstdint>
 
-void initZobrist();
 auto getZobristKeysForPieces()
     -> const std::array<std::array<std::array<uint64_t, 64>, 6>, 2>&;
 auto getZobristKeysForCastlingRights() -> const std::array<uint64_t, 16>&;

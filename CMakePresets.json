@@ -37,6 +37,15 @@
         "CMAKE_CXX_FLAGS_RELEASE": "-O3 -march=native",
         "generate_tests": false
       }
+    },
+    {
+      "name": "profile",
+      "description": "Release preset + Debug Info + Frame pointers for perf.",
+      "inherits": "release",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -march=native -g -fno-omit-frame-pointer",
+        "build_tools": true
+      }
     }
   ],
   "buildPresets": [
@@ -49,6 +58,11 @@
     {
       "name": "release",
       "configurePreset": "release",
+      "jobs": 0
+    },
+    {
+      "name": "profile",
+      "configurePreset": "profile",
       "jobs": 0
     }
   ],
@@ -82,6 +96,34 @@
         {
           "type": "test",
           "name": "run-tests"
+        }
+      ]
+    },
+    {
+      "name": "profile",
+      "displayName": "Profile Build",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "profile"
+        },
+        {
+          "type": "build",
+          "name": "profile"
+        }
+      ]
+    },
+    {
+      "name": "release",
+      "displayName": "Release Build",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "release"
+        },
+        {
+          "type": "build",
+          "name": "release"
         }
       ]
     }

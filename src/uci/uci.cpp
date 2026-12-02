@@ -6,6 +6,7 @@
 #include <chess_ai/core/types.hpp>
 #include <chess_ai/search/search.hpp>
 #include <chess_ai/search/tt.hpp>
+#include <chess_ai/uci/bench.hpp>
 #include <chess_ai/uci/move_conv.hpp>
 #include <chess_ai/uci/uci.hpp>
 #include <chrono>
@@ -135,6 +136,20 @@ void handleSetOption(Engine& eng, std::istringstream& args) {
   eng.tt.resize(static_cast<size_t>(std::clamp(*mb, HASH_MIN_MB, HASH_MAX_MB)));
 }
 
+void handleBench(Engine& eng, std::istringstream& args, std::ostream& out) {
+  int depth{DEFAULT_BENCH_DEPTH};
+  std::string token;
+
+  while (args >> token) {
+    if (token == "depth") {
+      depth = readOrDefault(args, DEFAULT_BENCH_DEPTH);
+    }
+  }
+
+  stopEngine(eng);
+  runBench(out, depth);
+}
+
 void handleGo(Engine& eng, std::istringstream& args, std::ostream& out) {
   SearchLimits limits{};
   std::optional<int64_t> wtime;
@@ -235,6 +250,8 @@ void uciLoop(std::istream& in_stream, std::ostream& out_stream) {
       handlePosition(eng, args);
     } else if (cmd == "go") {
       handleGo(eng, args, out_stream);
+    } else if (cmd == "bench") {
+      handleBench(eng, args, out_stream);
     } else if (cmd == "stop") {
       stopEngine(eng);
     } else if (cmd == "quit") {

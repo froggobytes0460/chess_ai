@@ -9,6 +9,7 @@
 #include <chess_ai/uci/move_conv.hpp>
 #include <chess_ai/uci/uci.hpp>
 #include <chrono>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -38,6 +39,33 @@ struct Engine {
   std::jthread worker;
   bool infinite{false};
 };
+
+template <typename T>
+auto readOpt(std::istream& is) -> std::optional<T> {
+  T val{};
+  if (is >> val) {
+    return val;
+  }
+  if (!is.eof()) {
+    is.clear();
+    std::string bad_token;
+    is >> bad_token;
+  }
+  return std::nullopt;
+}
+
+template <typename T>
+auto readOrDefault(std::istream& is, T fallback) -> T {
+  return readOpt<T>(is).value_or(fallback);
+}
+
+template <std::integral T>
+auto readClamped(std::istream& is, T min_val, T max_val, T fallback) -> T {
+  if (const auto val{readOpt<T>(is)}) {
+    return std::clamp(*val, min_val, max_val);
+  }
+  return fallback;
+}
 
 void stopEngine(Engine& eng) {
   eng.stop = true;
@@ -87,6 +115,7 @@ void handlePosition(Engine& eng, std::istringstream& args) {
     static_cast<void>(eng.pos.makeMove(*move));
   }
 }
+
 // `setoption name <id> [value <x>]`; unknown options and bad values ignored.
 void handleSetOption(Engine& eng, std::istringstream& args) {
   std::string token;
@@ -95,12 +124,15 @@ void handleSetOption(Engine& eng, std::istringstream& args) {
   if (token != "name" || name != "Hash") {
     return;
   }
-  int64_t mb{};
-  if (!(args >> token >> mb) || token != "value") {
+  if (!(args >> token) || token != "value") {
+    return;
+  }
+  const auto mb{readOpt<int64_t>(args)};
+  if (!mb) {
     return;
   }
   stopEngine(eng);
-  eng.tt.resize(static_cast<size_t>(std::clamp(mb, HASH_MIN_MB, HASH_MAX_MB)));
+  eng.tt.resize(static_cast<size_t>(std::clamp(*mb, HASH_MIN_MB, HASH_MAX_MB)));
 }
 
 void handleGo(Engine& eng, std::istringstream& args, std::ostream& out) {
@@ -117,26 +149,21 @@ void handleGo(Engine& eng, std::istringstream& args, std::ostream& out) {
 
   while (args >> token) {
     if (token == "depth") {
-      int d{};
-      args >> d;
-      limits.depth = std::clamp(d, 1, MAX_DEPTH);
+      limits.depth = readClamped<int>(args, 1, MAX_DEPTH, limits.depth);
     } else if (token == "nodes") {
-      args >> limits.nodes;
+      limits.nodes = readOrDefault(args, limits.nodes);
     } else if (token == "movetime") {
-      movetime.emplace();
-      args >> *movetime;
+      movetime = readOpt<int64_t>(args);
     } else if (token == "wtime") {
-      wtime.emplace();
-      args >> *wtime;
+      wtime = readOpt<int64_t>(args);
     } else if (token == "btime") {
-      btime.emplace();
-      args >> *btime;
+      btime = readOpt<int64_t>(args);
     } else if (token == "winc") {
-      args >> winc;
+      winc = readOrDefault<int64_t>(args, 0);
     } else if (token == "binc") {
-      args >> binc;
+      binc = readOrDefault<int64_t>(args, 0);
     } else if (token == "movestogo") {
-      args >> movestogo;
+      movestogo = readOrDefault<int64_t>(args, 0);
     } else if (token == "infinite") {
       eng.infinite = true;
     }

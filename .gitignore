@@ -5,3 +5,6 @@ compile_commands.json
 # fastchess artifacts
 *.pgn
 config.json
+
+# perf artifacts
+perf.data*

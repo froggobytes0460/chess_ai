@@ -7,3 +7,6 @@ target_link_libraries(perft_bench PRIVATE chess_engine compiler_flags)
 add_executable(datagen ./datagen.cpp)
 target_link_libraries(datagen PRIVATE chess_engine compiler_flags
                                       Threads::Threads)
+
+add_executable(data_stats ./data_stats.cpp)
+target_link_libraries(data_stats PRIVATE chess_engine compiler_flags)

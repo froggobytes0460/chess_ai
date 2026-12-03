@@ -39,6 +39,7 @@ add_chess_test(test_movegen ./movegen/test_movegen.cpp)
 add_chess_test(test_in_check ./movegen/test_in_check.cpp)
 add_chess_test(test_capture_gen ./movegen/test_capture_gen.cpp)
 add_chess_test(test_attackers_to ./movegen/test_attackers_to.cpp)
+add_chess_test(test_legal_gen ./movegen/test_legal_gen.cpp)
 
 # perft
 add_chess_test(test_perft ./perft/test_perft.cpp)

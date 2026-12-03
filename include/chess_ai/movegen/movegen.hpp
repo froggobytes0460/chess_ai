@@ -16,6 +16,11 @@ void generatePseudoLegalMoves(const Position& position, MoveList& out);
 // to `out`.
 void generateCaptureMoves(const Position& position, MoveList& out);
 
+// Generates all legal moves for the side to move, appending them to `out`.
+// Empty result means checkmate (side to move in check) or stalemate.
+// `position` is made/undone during the legality test and restored on return.
+void generateLegalMoves(Position& position, MoveList& out);
+
 // Returns pieces of both colors attacking `sq`, with sliders seeing through
 // everything not in `occ`. Pieces outside `occ` are not masked out.
 [[nodiscard]] auto attackersTo(const Position& position, Square sq,

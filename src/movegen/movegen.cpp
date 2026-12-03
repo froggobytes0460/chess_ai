@@ -297,6 +297,27 @@ void generateCaptureMoves(const Position& position, MoveList& out) {
   generateMoves<GenType::CAPTURES>(position, out);
 }
 
+void generateLegalMoves(Position& position, MoveList& out) {
+  MoveList pseudo;
+  generatePseudoLegalMoves(position, pseudo);
+  const Color us = position.sideToMove();
+  const BitBoard pinned{pinnedPieces(position, us)};
+  const bool in_check = inCheck(position, us);
+
+  for (const Move move : pseudo) {
+    if (!needsLegalityCheck(position, move, pinned, in_check)) {
+      out.push(move);
+      continue;
+    }
+    const MoveState state = position.makeMove(move);
+    const bool legal = !inCheck(position, us);
+    position.undoMove(move, state);
+    if (legal) {
+      out.push(move);
+    }
+  }
+}
+
 auto attackersTo(const Position& position, Square sq, BitBoard occ)
     -> BitBoard {
   const BitBoard rooks{position.pieces(Color::WHITE, PieceType::ROOK) |

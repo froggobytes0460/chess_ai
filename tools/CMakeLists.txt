@@ -3,3 +3,7 @@ target_link_libraries(magic_gen PRIVATE chess_engine compiler_flags)
 
 add_executable(perft_bench ./perft_bench.cpp)
 target_link_libraries(perft_bench PRIVATE chess_engine compiler_flags)
+
+add_executable(datagen ./datagen.cpp)
+target_link_libraries(datagen PRIVATE chess_engine compiler_flags
+                                      Threads::Threads)

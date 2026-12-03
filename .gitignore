@@ -8,3 +8,6 @@ config.json
 
 # perf artifacts
 perf.data*
+
+# datagen results
+data/

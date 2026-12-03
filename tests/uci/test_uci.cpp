@@ -12,13 +12,13 @@
 #include <string_view>
 
 namespace {
-constexpr const char* STARTPOS{
+constexpr std::string_view STARTPOS{
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
 };
-constexpr const char* AFTER_E4{
+constexpr std::string_view AFTER_E4{
     "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
 };
-constexpr const char* AFTER_E4_E5{
+constexpr std::string_view AFTER_E4_E5{
     "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
 };
 
@@ -42,9 +42,9 @@ auto bestMove(const std::string& output) -> std::string {
 }
 
 struct ResponseCase {
-  const char* name{};
-  const char* script{};
-  const char* expected{};
+  std::string_view name;
+  std::string_view script;
+  std::string_view expected;
   bool present{};
 };
 
@@ -54,9 +54,9 @@ struct ResponseCase {
 }
 
 struct BestMoveCase {
-  const char* name{};
-  const char* script{};
-  const char* best_move{};
+  std::string_view name;
+  std::string_view script;
+  std::string_view best_move;
 };
 
 // NOLINTNEXTLINE(readability-identifier-naming) Google GTest uses this name
@@ -66,9 +66,9 @@ struct BestMoveCase {
 
 // `fen` is the position the engine should be searching after `script`.
 struct LegalCase {
-  const char* name{};
-  const char* script{};
-  const char* fen{};
+  std::string_view name;
+  std::string_view script;
+  std::string_view fen;
 };
 
 // NOLINTNEXTLINE(readability-identifier-naming) Google GTest uses this name
@@ -81,13 +81,13 @@ struct LegalCase {
 constexpr int64_t MAX_ELAPSED_MS{500};
 // Appended to every `go` so a broken time limit fails fast instead of
 // searching forever (~5 s in debug).
-constexpr const char* NODE_GUARD{" nodes 4000000\n"};
+constexpr std::string_view NODE_GUARD{" nodes 4000000\n"};
 
 // `go` is the go line without trailing newline; NODE_GUARD is appended.
 struct TimeCase {
-  const char* name{};
-  const char* position{};
-  const char* go{};
+  std::string_view name;
+  std::string_view position;
+  std::string_view go;
 };
 
 // NOLINTNEXTLINE(readability-identifier-naming) Google GTest uses this name
@@ -97,8 +97,8 @@ struct TimeCase {
 
 // `bestmoves` is how many "bestmove " lines `script` must print.
 struct BestMoveCountCase {
-  const char* name{};
-  const char* script{};
+  std::string_view name;
+  std::string_view script;
   size_t bestmoves{};
 };
 
@@ -210,7 +210,9 @@ INSTANTIATE_TEST_SUITE_P(Responses, UciResponseTest,
                                  .present = true,
                              }),
                          [](const testing::TestParamInfo<ResponseCase>& info)
-                             -> std::string { return info.param.name; });
+                             -> std::string {
+                           return std::string(info.param.name);
+                         });
 
 TEST(UciLoopTest, EmptyInputPrintsNothing) { EXPECT_EQ(run(""), ""); }
 
@@ -257,7 +259,7 @@ INSTANTIATE_TEST_SUITE_P(
             .best_move = "0000",
         }),
     [](const testing::TestParamInfo<BestMoveCase>& info) -> std::string {
-      return info.param.name;
+      return std::string(info.param.name);
     });
 
 class UciLegalMoveTest : public testing::TestWithParam<LegalCase> {};
@@ -385,15 +387,15 @@ INSTANTIATE_TEST_SUITE_P(
             .fen = AFTER_E4,
         }),
     [](const testing::TestParamInfo<LegalCase>& info) -> std::string {
-      return info.param.name;
+      return std::string(info.param.name);
     });
 
 class UciTimeTest : public testing::TestWithParam<TimeCase> {};
 
 TEST_P(UciTimeTest, ReturnsWithinBudget) {
   const TimeCase& param = GetParam();
-  const std::string script =
-      std::string{param.position} + "\n" + param.go + NODE_GUARD;
+  const std::string script = std::string{param.position} + "\n" +
+                             std::string(param.go) + std::string(NODE_GUARD);
   const auto start = std::chrono::steady_clock::now();
   const std::string output{run(script)};
   const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -442,7 +444,7 @@ INSTANTIATE_TEST_SUITE_P(
             .go = "go wtime 30000 btime 30000 movestogo 300",
         }),
     [](const testing::TestParamInfo<TimeCase>& info) -> std::string {
-      return info.param.name;
+      return std::string(info.param.name);
     });
 
 class UciBestMoveCountTest : public testing::TestWithParam<BestMoveCountCase> {
@@ -491,7 +493,7 @@ INSTANTIATE_TEST_SUITE_P(
             .bestmoves = 2,
         }),
     [](const testing::TestParamInfo<BestMoveCountCase>& info) -> std::string {
-      return info.param.name;
+      return std::string(info.param.name);
     });
 
 // UCI requires `readyok` at once while searching; during `go infinite` no

@@ -20,16 +20,16 @@ namespace {
 constexpr uint64_t NODE_CHECK_INTERVAL{2048};
 constexpr uint64_t NO_NODE_LIMIT{std::numeric_limits<uint64_t>::max()};
 
-constexpr const char* STARTPOS{
+constexpr std::string_view STARTPOS{
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
 };
-constexpr const char* KIWIPETE{
+constexpr std::string_view KIWIPETE{
     "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
 };
 
 struct LimitCase {
-  const char* name{};
-  const char* fen{};
+  std::string_view name;
+  std::string_view fen;
   uint64_t nodes{NO_NODE_LIMIT};
   bool deadline_passed{false};
   bool stop_set{false};
@@ -122,5 +122,5 @@ INSTANTIATE_TEST_SUITE_P(
             .nodes = 10'000,
         }),
     [](const testing::TestParamInfo<LimitCase>& info) -> std::string {
-      return info.param.name;
+      return std::string(info.param.name);
     });

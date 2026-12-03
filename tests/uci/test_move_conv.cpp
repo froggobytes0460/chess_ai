@@ -11,30 +11,30 @@
 #include <string>
 
 namespace {
-constexpr const char* STARTPOS{
+constexpr std::string_view STARTPOS{
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
 };
-constexpr const char* KIWIPETE{
+constexpr std::string_view KIWIPETE{
     "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
 };
-constexpr const char* CASTLING_WHITE{
+constexpr std::string_view CASTLING_WHITE{
     "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
 };
-constexpr const char* CASTLING_BLACK{
+constexpr std::string_view CASTLING_BLACK{
     "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1",
 };
 // White pawn on e7 can push to e8 or capture the rook on d8.
-constexpr const char* PROMOTION_WHITE{
+constexpr std::string_view PROMOTION_WHITE{
     "3r3k/4P3/8/8/8/8/8/4K3 w - - 0 1",
 };
-constexpr const char* PROMOTION_BLACK{
+constexpr std::string_view PROMOTION_BLACK{
     "4k3/8/8/8/8/8/4p3/K7 b - - 0 1",
 };
 
 struct ConvCase {
-  const char* name{};
-  const char* fen{};
-  const char* uci{};
+  std::string_view name;
+  std::string_view fen;
+  std::string_view uci;
   Move move{};  // NOLINT(readability-redundant-member-init): GCC
                 // -Wmissing-field-initializers on designated init
 };
@@ -45,9 +45,9 @@ struct ConvCase {
 }
 
 struct RejectCase {
-  const char* name{};
-  const char* fen{};
-  const char* uci{};
+  std::string_view name;
+  std::string_view fen;
+  std::string_view uci;
 };
 
 // NOLINTNEXTLINE(readability-identifier-naming) Google GTest uses this name
@@ -56,8 +56,8 @@ struct RejectCase {
 }
 
 struct FenCase {
-  const char* name{};
-  const char* fen{};
+  std::string_view name;
+  std::string_view fen;
 };
 
 // NOLINTNEXTLINE(readability-identifier-naming) Google GTest uses this name
@@ -172,7 +172,7 @@ INSTANTIATE_TEST_SUITE_P(
             .move = Move(Square::E2, Square::E1, MoveFlag::PROMOTION_QUEEN),
         }),
     [](const testing::TestParamInfo<ConvCase>& info) -> std::string {
-      return info.param.name;
+      return std::string(info.param.name);
     });
 
 class MoveConvRejectTest : public testing::TestWithParam<RejectCase> {};
@@ -201,7 +201,7 @@ INSTANTIATE_TEST_SUITE_P(
         RejectCase{.name = "Garbage", .fen = STARTPOS, .uci = "zz99"},
         RejectCase{.name = "Empty", .fen = STARTPOS, .uci = ""}),
     [](const testing::TestParamInfo<RejectCase>& info) -> std::string {
-      return info.param.name;
+      return std::string(info.param.name);
     });
 
 class MoveConvRoundTripTest : public testing::TestWithParam<FenCase> {};
@@ -229,5 +229,5 @@ INSTANTIATE_TEST_SUITE_P(
                     FenCase{.name = "PromotionWhite", .fen = PROMOTION_WHITE},
                     FenCase{.name = "PromotionBlack", .fen = PROMOTION_BLACK}),
     [](const testing::TestParamInfo<FenCase>& info) -> std::string {
-      return info.param.name;
+      return std::string(info.param.name);
     });

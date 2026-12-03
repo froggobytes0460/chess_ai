@@ -61,3 +61,4 @@ add_chess_test(test_bench ./uci/test_bench.cpp)
 
 # nnue
 add_chess_test(test_training_data ./nnue/test_training_data.cpp)
+add_chess_test(test_shuffle ./nnue/test_shuffle.cpp)

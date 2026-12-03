@@ -46,6 +46,14 @@
         "CMAKE_CXX_FLAGS_RELEASE": "-O3 -march=native -g -fno-omit-frame-pointer",
         "build_tools": true
       }
+    },
+    {
+      "name": "trainer",
+      "description": "Release preset + LibTorch trainer; pass -DCMAKE_PREFIX_PATH=<LibTorch>.",
+      "inherits": "release",
+      "cacheVariables": {
+        "build_trainer": true
+      }
     }
   ],
   "buildPresets": [
@@ -63,6 +71,14 @@
     {
       "name": "profile",
       "configurePreset": "profile",
+      "jobs": 0
+    },
+    {
+      "name": "trainer",
+      "configurePreset": "trainer",
+      "targets": [
+        "train"
+      ],
       "jobs": 0
     }
   ],
@@ -124,6 +140,20 @@
         {
           "type": "build",
           "name": "release"
+        }
+      ]
+    },
+    {
+      "name": "trainer",
+      "displayName": "Trainer Build",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "trainer"
+        },
+        {
+          "type": "build",
+          "name": "trainer"
         }
       ]
     }

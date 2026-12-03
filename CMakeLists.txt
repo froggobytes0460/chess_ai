@@ -9,6 +9,7 @@ find_package(Threads REQUIRED)
 
 option(generate_tests "Builds the project tests" OFF)
 option(build_tools "Builds extra tools (offline scripts)" OFF)
+option(build_trainer "Builds the LibTorch NNUE trainer (needs LibTorch)" OFF)
 
 add_library(compiler_flags INTERFACE)
 target_compile_options(compiler_flags INTERFACE -Wall -Wextra -Werror)
@@ -21,17 +22,35 @@ if(APPLE)
   target_compile_options(compiler_flags INTERFACE -isysroot "${MACOS_SDK_PATH}")
 endif()
 
-file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "src/*.cpp" "src/*.hpp"
-     "src/*.h")
-list(REMOVE_ITEM ENGINE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
+# Engine: one library per module (PLAN.md "Module layout"), each linked only to
+# the modules it includes. Programs link the smallest module set they need
+# (trainer links chess_nnue only, never search/uci).
+add_library(chess_core INTERFACE)
+target_include_directories(chess_core
+                           INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(chess_core INTERFACE compiler_flags)
 
-add_library(chess_engine STATIC ${ENGINE_SOURCES})
-target_include_directories(chess_engine
-                           PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(
-  chess_engine
-  PUBLIC compiler_flags
-  PRIVATE Threads::Threads)
+# Builds static library chess_<module> from src/<module>/, publicly linked to
+# the given module libraries.
+function(add_engine_module module)
+  file(GLOB_RECURSE sources CONFIGURE_DEPENDS "src/${module}/*.cpp"
+       "src/${module}/*.hpp" "src/${module}/*.h")
+  add_library(chess_${module} STATIC ${sources})
+  target_link_libraries(chess_${module} PUBLIC ${ARGN})
+endfunction()
+
+add_engine_module(board chess_core)
+add_engine_module(movegen chess_board)
+add_engine_module(perft chess_movegen)
+add_engine_module(nnue chess_board)
+add_engine_module(eval chess_board)
+add_engine_module(search chess_eval chess_movegen)
+add_engine_module(uci chess_search)
+target_link_libraries(chess_uci PRIVATE Threads::Threads)
+
+# Whole engine, for main, tests and tools that use most of it.
+add_library(chess_engine INTERFACE)
+target_link_libraries(chess_engine INTERFACE chess_perft chess_nnue chess_uci)
 
 add_executable(main src/main.cpp)
 target_link_libraries(main PRIVATE chess_engine compiler_flags)
@@ -39,6 +58,11 @@ target_link_libraries(main PRIVATE chess_engine compiler_flags)
 if(build_tools)
   message(STATUS "Building tool")
   add_subdirectory(tools/)
+endif()
+
+if(build_trainer)
+  message(STATUS "Building trainer")
+  add_subdirectory(tools/train/)
 endif()
 
 if(generate_tests)

@@ -8,6 +8,8 @@ repos:
       - id: clang-tidy
         args: [--version=22, --jobs=4]
         files: \.(cpp|hpp|h)$
+        # trainer needs LibTorch headers, absent from debug compile_commands
+        exclude: ^tools/train/
   - repo: https://github.com/cheshirekow/cmake-format-precommit
     rev: v0.6.13
     hooks:

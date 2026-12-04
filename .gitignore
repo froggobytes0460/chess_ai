@@ -11,3 +11,6 @@ perf.data*
 
 # datagen results
 data/
+
+# NNUE nets
+nets/*.pt

@@ -52,7 +52,8 @@
       "description": "Release preset + LibTorch trainer; pass -DCMAKE_PREFIX_PATH=<LibTorch>.",
       "inherits": "release",
       "cacheVariables": {
-        "build_trainer": true
+        "build_trainer": true,
+        "build_tools": true
       }
     }
   ],

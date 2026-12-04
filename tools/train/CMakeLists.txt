@@ -13,4 +13,5 @@ if(TORCH_CXX_FLAGS MATCHES "_GLIBCXX_USE_CXX11_ABI=0")
 endif()
 
 add_executable(train ./train.cpp)
-target_link_libraries(train PRIVATE chess_nnue compiler_flags torch)
+target_link_libraries(train PRIVATE chess_nnue compiler_flags torch
+                                    argparse::argparse)

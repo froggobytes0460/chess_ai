@@ -1,6 +1,6 @@
 #include <algorithm>
+#include <argparse/argparse.hpp>
 #include <atomic>
-#include <charconv>
 #include <chess_ai/board/position.hpp>
 #include <chess_ai/core/move_list.hpp>
 #include <chess_ai/movegen/movegen.hpp>
@@ -19,9 +19,10 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
-#include <memory>
+#include <limits>
 #include <random>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 #include <system_error>
 #include <thread>
@@ -44,18 +45,6 @@ constexpr size_t MAX_HASH_MB{1024};
 constexpr auto PROGRESS_INTERVAL{std::chrono::seconds{2}};
 constexpr auto POLL_INTERVAL{std::chrono::milliseconds{100}};
 constexpr int EXIT_INTERRUPTED{130};  // shell convention: 128 + SIGINT
-
-constexpr std::string_view USAGE{
-    "usage: datagen [--games N] [--threads N] [--nodes N] [--seed N]\n"
-    "               [--hash MB] [--out DIR]\n"
-    "  --games    games to play in total (default 100)\n"
-    "  --threads  worker threads (default: hardware threads, max 256)\n"
-    "  --nodes    search node limit per move (default 6144)\n"
-    "  --seed     base seed; thread i uses seed + i (default 1)\n"
-    "  --hash     TT size per thread in MB (default 4, max 1024)\n"
-    "  --out      output directory, gets data_<i>.bin (default data)\n"
-    "Refuses to overwrite existing data_<i>.bin files. Ctrl-C finishes\n"
-    "current games and exits cleanly; a second Ctrl-C kills.\n"};
 
 // Set from the signal handler; workers stop claiming games once it is set.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
@@ -84,14 +73,6 @@ struct DatagenConfig {
   size_t threads{std::max(1U, std::thread::hardware_concurrency())};
   std::filesystem::path out_dir{"data"};
 };
-
-template <std::integral T>
-auto parseNumber(std::string_view text, T& value) -> bool {
-  const char* first = std::to_address(text.begin());
-  const char* end = std::to_address(text.end());
-  const auto [ptr, ec] = std::from_chars(first, end, value);
-  return !text.empty() && ec == std::errc{} && ptr == end;
-}
 
 auto playGame(Position& pos, TranspositionTable& tt, std::mt19937_64& rng,
               uint64_t nodes, std::vector<PackedRecord>& records) -> bool {
@@ -196,46 +177,73 @@ void runWorker(size_t id, const DatagenConfig& cfg, std::ofstream& out,
   progress.active.fetch_sub(1, std::memory_order_release);
 }
 
-enum class ParseResult : uint8_t { OK, HELP, ERROR };
-
-auto parseArgs(std::span<const char* const> args, DatagenConfig& cfg)
-    -> ParseResult {
-  for (size_t i{1}; i < args.size(); i += 2) {
-    const std::string_view key{args[i]};
-    if (key == "--help" || key == "-h") {
-      return ParseResult::HELP;
-    }
-    if (i + 1 >= args.size()) {
-      std::cerr << "missing value for " << key << '\n';
-      return ParseResult::ERROR;
-    }
-    const std::string_view val{args[i + 1]};
-    bool ok{true};
-    if (key == "--games") {
-      ok = parseNumber(val, cfg.games) && cfg.games > 0;
-    } else if (key == "--threads") {
-      ok = parseNumber(val, cfg.threads) && cfg.threads > 0 &&
-           cfg.threads <= MAX_THREADS;
-    } else if (key == "--nodes") {
-      ok = parseNumber(val, cfg.nodes) && cfg.nodes > 0;
-    } else if (key == "--seed") {
-      ok = parseNumber(val, cfg.seed);
-    } else if (key == "--hash") {
-      ok = parseNumber(val, cfg.tt_mb) && cfg.tt_mb > 0 &&
-           cfg.tt_mb <= MAX_HASH_MB;
-    } else if (key == "--out") {
-      ok = !val.empty();
-      cfg.out_dir = val;
-    } else {
-      std::cerr << "unknown option: " << key << '\n';
-      return ParseResult::ERROR;
-    }
-    if (!ok) {
-      std::cerr << "bad value for " << key << ": " << val << '\n';
-      return ParseResult::ERROR;
-    }
+template <std::integral T>
+void requireRange(std::string_view name, T value, T lo, T hi) {
+  if (value < lo || value > hi) {
+    throw std::runtime_error{
+        std::format("{} must be in [{}, {}], got {}", name, lo, hi, value),
+    };
   }
-  return ParseResult::OK;
+}
+
+// Fills cfg from the command line; members' initial values are the defaults.
+// False = bad arguments, error already printed. --help prints usage and
+// exits.
+auto parseArgs(std::span<const char* const> args, DatagenConfig& cfg) -> bool {
+  try {
+    argparse::ArgumentParser program{"datagen", "",
+                                     argparse::default_arguments::help};
+    program.add_description("Self-play training data generator.");
+    program.add_epilog(
+        "Refuses to overwrite existing data_<i>.bin files. Ctrl-C finishes\n"
+        "current games and exits cleanly; a second Ctrl-C kills.");
+    program.add_argument("--games")
+        .metavar("N")
+        .help("games to play in total")
+        .default_value(cfg.games)
+        .store_into(cfg.games);
+    program.add_argument("--threads")
+        .metavar("N")
+        .help(std::format("worker threads (max {})", MAX_THREADS))
+        .default_value(cfg.threads)
+        .store_into(cfg.threads);
+    program.add_argument("--nodes")
+        .metavar("N")
+        .help("search node limit per move")
+        .default_value(cfg.nodes)
+        .store_into(cfg.nodes);
+    program.add_argument("--seed")
+        .metavar("N")
+        .help("base seed; thread i uses seed + i")
+        .default_value(cfg.seed)
+        .store_into(cfg.seed);
+    program.add_argument("--hash")
+        .metavar("MB")
+        .help(std::format("TT size per thread in MB (max {})", MAX_HASH_MB))
+        .default_value(cfg.tt_mb)
+        .store_into(cfg.tt_mb);
+    program.add_argument("--out")
+        .metavar("DIR")
+        .help("output directory, gets data_<i>.bin")
+        .default_value(cfg.out_dir)
+        .store_into(cfg.out_dir);
+    program.parse_args(static_cast<int>(args.size()), args.data());
+
+    requireRange<uint64_t>("--games", cfg.games, 1,
+                           std::numeric_limits<uint64_t>::max());
+    requireRange<size_t>("--threads", cfg.threads, 1, MAX_THREADS);
+    requireRange<uint64_t>("--nodes", cfg.nodes, 1,
+                           std::numeric_limits<uint64_t>::max());
+    requireRange<size_t>("--hash", cfg.tt_mb, 1, MAX_HASH_MB);
+    if (cfg.out_dir.empty()) {
+      throw std::runtime_error{"--out must not be empty"};
+    }
+    return true;
+  } catch (const std::exception& e) {
+    std::cerr << std::format("datagen: {}\nrun 'datagen --help' for usage\n",
+                             e.what());
+    return false;
+  }
 }
 
 auto outputPath(const DatagenConfig& cfg, size_t id) -> std::filesystem::path {
@@ -288,15 +296,8 @@ void printProgress(const Progress& progress, const DatagenConfig& cfg,
 
 auto main(int argc, const char* argv[]) -> int {
   DatagenConfig cfg;
-  switch (parseArgs({argv, static_cast<size_t>(argc)}, cfg)) {
-    case ParseResult::OK:
-      break;
-    case ParseResult::HELP:
-      std::cout << USAGE;
-      return 0;
-    case ParseResult::ERROR:
-      std::cerr << USAGE;
-      return 1;
+  if (!parseArgs({argv, static_cast<size_t>(argc)}, cfg)) {
+    return 1;
   }
 
   std::vector<std::ofstream> files;

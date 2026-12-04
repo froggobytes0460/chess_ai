@@ -7,6 +7,16 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Threads REQUIRED)
 
+# Command-line parsing for main and tools. SYSTEM: its header must not trip
+# -Werror or clang-tidy.
+include(FetchContent)
+FetchContent_Declare(
+  argparse
+  SYSTEM
+  GIT_REPOSITORY https://github.com/p-ranav/argparse.git
+  GIT_TAG v3.2)
+FetchContent_MakeAvailable(argparse)
+
 option(generate_tests "Builds the project tests" OFF)
 option(build_tools "Builds extra tools (offline scripts)" OFF)
 option(build_trainer "Builds the LibTorch NNUE trainer (needs LibTorch)" OFF)
@@ -53,7 +63,8 @@ add_library(chess_engine INTERFACE)
 target_link_libraries(chess_engine INTERFACE chess_perft chess_nnue chess_uci)
 
 add_executable(main src/main.cpp)
-target_link_libraries(main PRIVATE chess_engine compiler_flags)
+target_link_libraries(main PRIVATE chess_engine compiler_flags
+                                   argparse::argparse)
 
 if(build_tools)
   message(STATUS "Building tool")

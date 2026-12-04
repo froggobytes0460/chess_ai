@@ -1,20 +1,20 @@
 #include <algorithm>
+#include <argparse/argparse.hpp>
 #include <array>
-#include <charconv>
 #include <chess_ai/nnue/training_data.hpp>
 #include <cmath>
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <ios>
 #include <iostream>
-#include <memory>
 #include <random>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -47,67 +47,57 @@ struct Stats {
   std::mt19937_64 rng;
 };
 
-enum class ParseResult : uint8_t { OK, HELP, ERROR };
-
-constexpr std::string_view USAGE{
-    "usage: data_stats [--samples N] [--seed N] FILE...\n"
-    "  --samples  random records printed as FEN (default 5)\n"
-    "  --seed     sampling seed (default 1)\n"
-    "  FILE       PackedRecord files, e.g. data/data_*.bin\n"
-    "Streams all files with fixed memory; prints record count, W/D/L,\n"
-    "score mean/stddev, |score| >= 1000 and score/result disagreement\n"
-    "fractions. Safe on files datagen is still writing (partial tail\n"
-    "record skipped).\n"};
-
-template <std::integral T>
-auto parseNumber(std::string_view text, T& value) -> bool {
-  const char* first = std::to_address(text.begin());
-  const char* end = std::to_address(text.end());
-  const auto [ptr, ec] = std::from_chars(first, end, value);
-  return !text.empty() && ec == std::errc{} && ptr == end;
+// Positional input files; each must be a regular file.
+auto inputFiles(const argparse::ArgumentParser& program)
+    -> std::vector<std::filesystem::path> {
+  std::vector<std::filesystem::path> files;
+  for (const auto& name : program.get<std::vector<std::string>>("files")) {
+    const std::filesystem::path path{name};
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
+      throw std::runtime_error{"not a regular file: " + name +
+                               (ec ? " (" + ec.message() + ")" : "")};
+    }
+    files.push_back(path);
+  }
+  return files;
 }
 
-auto parseArgs(std::span<const char* const> args, Config& cfg) -> ParseResult {
-  for (size_t i{1}; i < args.size(); ++i) {
-    const std::string_view key{args[i]};
-    if (key == "--help" || key == "-h") {
-      return ParseResult::HELP;
-    }
-    if (!key.starts_with("--")) {
-      const std::filesystem::path path{key};
-      std::error_code ec;
-      if (!std::filesystem::is_regular_file(path, ec)) {
-        std::cerr << "not a regular file: " << path.string()
-                  << (ec ? " (" + ec.message() + ")" : "") << '\n';
-        return ParseResult::ERROR;
-      }
-      cfg.files.push_back(path);
-      continue;
-    }
-    if (i + 1 >= args.size()) {
-      std::cerr << "missing value for " << key << '\n';
-      return ParseResult::ERROR;
-    }
-    const std::string_view val{args[++i]};
-    bool ok{true};
-    if (key == "--samples") {
-      ok = parseNumber(val, cfg.samples);
-    } else if (key == "--seed") {
-      ok = parseNumber(val, cfg.seed);
-    } else {
-      std::cerr << "unknown option: " << key << '\n';
-      return ParseResult::ERROR;
-    }
-    if (!ok) {
-      std::cerr << "bad value for " << key << ": " << val << '\n';
-      return ParseResult::ERROR;
-    }
+// Fills cfg from the command line; members' initial values are the defaults.
+// False = bad arguments, error already printed. --help prints usage and
+// exits.
+auto parseArgs(std::span<const char* const> args, Config& cfg) -> bool {
+  try {
+    argparse::ArgumentParser program{"data_stats", "",
+                                     argparse::default_arguments::help};
+    program.add_description(
+        "Streams PackedRecord files with fixed memory; prints record count,\n"
+        "W/D/L, score mean/stddev, |score| >= 1000 and score/result\n"
+        "disagreement fractions.");
+    program.add_epilog(
+        "Safe on files datagen is still writing (partial tail record "
+        "skipped).");
+    program.add_argument("--samples")
+        .metavar("N")
+        .help("random records printed as FEN")
+        .default_value(cfg.samples)
+        .store_into(cfg.samples);
+    program.add_argument("--seed")
+        .metavar("N")
+        .help("sampling seed")
+        .default_value(cfg.seed)
+        .store_into(cfg.seed);
+    program.add_argument("files")
+        .help("PackedRecord files, e.g. data/data_*.bin")
+        .nargs(argparse::nargs_pattern::at_least_one);
+    program.parse_args(static_cast<int>(args.size()), args.data());
+    cfg.files = inputFiles(program);
+    return true;
+  } catch (const std::exception& e) {
+    std::cerr << std::format(
+        "data_stats: {}\nrun 'data_stats --help' for usage\n", e.what());
+    return false;
   }
-  if (cfg.files.empty()) {
-    std::cerr << "no input files\n";
-    return ParseResult::ERROR;
-  }
-  return ParseResult::OK;
 }
 
 void accumulate(Stats& stats, const PackedRecord& record) {
@@ -214,15 +204,8 @@ void report(const Stats& stats) {
 
 auto main(int argc, const char* argv[]) -> int {
   Config cfg;
-  switch (parseArgs({argv, static_cast<size_t>(argc)}, cfg)) {
-    case ParseResult::OK:
-      break;
-    case ParseResult::HELP:
-      std::cout << USAGE;
-      return 0;
-    case ParseResult::ERROR:
-      std::cerr << USAGE;
-      return 1;
+  if (!parseArgs({argv, static_cast<size_t>(argc)}, cfg)) {
+    return 1;
   }
 
   std::vector<PackedRecord> buf(4096);

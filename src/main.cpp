@@ -1,29 +1,47 @@
-#include <charconv>
+#include <argparse/argparse.hpp>
 #include <chess_ai/uci/bench.hpp>
 #include <chess_ai/uci/uci.hpp>
-#include <concepts>
+#include <exception>
 #include <iostream>
-#include <string_view>
+#include <optional>
+#include <span>
 
 namespace {
-template <std::integral T>
-auto parseInt(std::string_view str, T default_val) -> T {
-  T val = 0;
-  auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), val);
-  if (ec != std::errc{}) {
-    return default_val;
+// Bench depth if the `bench` command was given, nullopt for the UCI loop.
+// Throws on bad arguments; --help prints usage and exits.
+auto parseArgs(std::span<const char* const> args) -> std::optional<int> {
+  argparse::ArgumentParser program{"main", "",
+                                   argparse::default_arguments::help};
+  program.add_description("UCI chess engine; with no command, runs UCI loop.");
+
+  argparse::ArgumentParser bench{"bench", "",
+                                 argparse::default_arguments::help};
+  bench.add_description("Searches fixed positions; prints nodes and nps.");
+  bench.add_argument("depth")
+      .help("search depth")
+      .default_value(DEFAULT_BENCH_DEPTH)
+      .scan<'i', int>();
+  program.add_subparser(bench);
+
+  program.parse_args(static_cast<int>(args.size()), args.data());
+  if (program.is_subcommand_used(bench)) {
+    return bench.get<int>("depth");
   }
-  return val;
+  return std::nullopt;
 }
 }  // namespace
 
 auto main(int argc, const char* argv[]) -> int {
-  if (argc >= 2 && std::string_view(argv[1]) == "bench") {
-    const int depth{
-        argc >= 3 ? parseInt(argv[2], DEFAULT_BENCH_DEPTH)
-                  : DEFAULT_BENCH_DEPTH,
-    };
-    runBench(std::cout, depth);
+  std::optional<int> bench_depth;
+  try {
+    bench_depth = parseArgs({argv, static_cast<size_t>(argc)});
+  } catch (const std::exception& e) {
+    std::cerr << "main: " << e.what() << "\nrun 'main --help' for usage\n";
+    return 1;
+  }
+
+  if (bench_depth) {
+    runBench(std::cout, *bench_depth);
     return 0;
   }
   uciLoop(std::cin, std::cout);

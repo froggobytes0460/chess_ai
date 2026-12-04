@@ -1,16 +1,15 @@
-#include <charconv>
+#include <argparse/argparse.hpp>
 #include <chess_ai/nnue/shuffle.hpp>
 #include <chrono>
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <format>
 #include <iostream>
-#include <memory>
 #include <span>
-#include <string_view>
+#include <stdexcept>
+#include <string>
 #include <system_error>
 #include <vector>
 
@@ -25,88 +24,74 @@ struct Config {
   std::vector<std::filesystem::path> files;
 };
 
-enum class ParseResult : uint8_t { OK, HELP, ERROR };
-
-constexpr std::string_view USAGE{
-    "usage: shuffle_data --out FILE [--bucket N] [--seed N] FILE...\n"
-    "  --out     output file; must not exist\n"
-    "  --bucket  records per bucket, peak RAM = 32 B * N (default 4194304)\n"
-    "  --seed    shuffle seed (default 1)\n"
-    "  FILE      PackedRecord files, e.g. data/data_*.bin\n"
-    "Two-pass external shuffle: scatters records into random bucket files\n"
-    "in FILE.tmp/, then shuffles each bucket into the output. Needs free\n"
-    "disk ~2x input size. Partial tail records are dropped.\n"};
-
-template <std::integral T>
-auto parseNumber(std::string_view text, T& value) -> bool {
-  const char* first = std::to_address(text.begin());
-  const char* end = std::to_address(text.end());
-  const auto [ptr, ec] = std::from_chars(first, end, value);
-  return !text.empty() && ec == std::errc{} && ptr == end;
+// Positional input files; each must be a regular file.
+auto inputFiles(const argparse::ArgumentParser& program)
+    -> std::vector<std::filesystem::path> {
+  std::vector<std::filesystem::path> files;
+  for (const auto& name : program.get<std::vector<std::string>>("files")) {
+    const std::filesystem::path path{name};
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
+      throw std::runtime_error{"not a regular file: " + name +
+                               (ec ? " (" + ec.message() + ")" : "")};
+    }
+    files.push_back(path);
+  }
+  return files;
 }
 
-auto parseArgs(std::span<const char* const> args, Config& cfg) -> ParseResult {
-  for (size_t i{1}; i < args.size(); ++i) {
-    const std::string_view key{args[i]};
-    if (key == "--help" || key == "-h") {
-      return ParseResult::HELP;
+// Fills cfg from the command line; members' initial values are the defaults.
+// False = bad arguments, error already printed. --help prints usage and
+// exits.
+auto parseArgs(std::span<const char* const> args, Config& cfg) -> bool {
+  try {
+    argparse::ArgumentParser program{"shuffle_data", "",
+                                     argparse::default_arguments::help};
+    program.add_description(
+        "Two-pass external shuffle: scatters records into random bucket files\n"
+        "in OUT.tmp/, then shuffles each bucket into the output.");
+    program.add_epilog(
+        "Needs free disk ~2x input size. Partial tail records are dropped.");
+    program.add_argument("--out")
+        .metavar("FILE")
+        .help("output file; must not exist")
+        .required()
+        .store_into(cfg.out);
+    program.add_argument("--bucket")
+        .metavar("N")
+        .help("records per bucket, peak RAM = 32 B * N")
+        .default_value(cfg.bucket_records)
+        .store_into(cfg.bucket_records);
+    program.add_argument("--seed")
+        .metavar("N")
+        .help("shuffle seed")
+        .default_value(cfg.seed)
+        .store_into(cfg.seed);
+    program.add_argument("files")
+        .help("PackedRecord files, e.g. data/data_*.bin")
+        .nargs(argparse::nargs_pattern::at_least_one);
+    program.parse_args(static_cast<int>(args.size()), args.data());
+
+    if (cfg.out.empty()) {
+      throw std::runtime_error{"--out must not be empty"};
     }
-    if (!key.starts_with("--")) {
-      const std::filesystem::path path{key};
-      std::error_code ec;
-      if (!std::filesystem::is_regular_file(path, ec)) {
-        std::cerr << "not a regular file: " << path.string()
-                  << (ec ? " (" + ec.message() + ")" : "") << '\n';
-        return ParseResult::ERROR;
-      }
-      cfg.files.push_back(path);
-      continue;
+    if (cfg.bucket_records == 0) {
+      throw std::runtime_error{"--bucket must be > 0"};
     }
-    if (i + 1 >= args.size()) {
-      std::cerr << "missing value for " << key << '\n';
-      return ParseResult::ERROR;
-    }
-    const std::string_view val{args[++i]};
-    bool ok{true};
-    if (key == "--out") {
-      ok = !val.empty();
-      cfg.out = val;
-    } else if (key == "--bucket") {
-      ok = parseNumber(val, cfg.bucket_records) && cfg.bucket_records > 0;
-    } else if (key == "--seed") {
-      ok = parseNumber(val, cfg.seed);
-    } else {
-      std::cerr << "unknown option: " << key << '\n';
-      return ParseResult::ERROR;
-    }
-    if (!ok) {
-      std::cerr << "bad value for " << key << ": " << val << '\n';
-      return ParseResult::ERROR;
-    }
+    cfg.files = inputFiles(program);
+    return true;
+  } catch (const std::exception& e) {
+    std::cerr << std::format(
+        "shuffle_data: {}\nrun 'shuffle_data --help' for usage\n", e.what());
+    return false;
   }
-  if (cfg.out.empty()) {
-    std::cerr << "missing --out\n";
-    return ParseResult::ERROR;
-  }
-  if (cfg.files.empty()) {
-    std::cerr << "no input files\n";
-    return ParseResult::ERROR;
-  }
-  return ParseResult::OK;
 }
 }  // namespace
 
 auto main(int argc, const char* argv[]) -> int {
   Config cfg;
-  switch (parseArgs({argv, static_cast<size_t>(argc)}, cfg)) {
-    case ParseResult::OK:
-      break;
-    case ParseResult::HELP:
-      std::cout << USAGE;
-      return 0;
-    case ParseResult::ERROR:
-      std::cerr << USAGE;
-      return 1;
+  if (!parseArgs({argv, static_cast<size_t>(argc)}, cfg)) {
+    return 1;
   }
 
   std::cerr << std::format(

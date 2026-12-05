@@ -4,6 +4,7 @@
 #include <argparse/argparse.hpp>
 #include <chess_ai/nnue/data_loader.hpp>
 #include <chess_ai/nnue/features.hpp>
+#include <chess_ai/nnue/network.hpp>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -41,7 +42,9 @@ struct Config {
   size_t buffer{1'048'576};  // 2^20 = 32 MB
   double lr{1e-3};
   double lambda{0.75};  // target = lambda * eval WDL + (1 - lambda) * result
-  double scale{400.0};  // cp per sigmoid unit; engine eval = output * scale
+  // cp per sigmoid unit; engine assumes EVAL_SCALE, so a net trained with
+  // another value needs EVAL_SCALE changed too.
+  double scale{EVAL_SCALE};
   uint64_t seed{123};
 };
 

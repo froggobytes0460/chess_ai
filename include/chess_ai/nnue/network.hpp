@@ -3,6 +3,15 @@
 
 #include <cstdint>
 
+// Net file layout (little-endian, no padding), written by tools/train
+// export_net:
+//   header           uint32[4]  NET_MAGIC, NET_VERSION, NUM_FEATURES,
+//                               HIDDEN_SIZE
+//   FT weights       int16[NUM_FEATURES][HIDDEN_SIZE]  scale QA
+//   FT bias          int16[HIDDEN_SIZE]                scale QA
+//   output weights   int16[2 * HIDDEN_SIZE]            scale QB, stm half
+//                                                      first; |w| <= 32767 / QA
+//   output bias      int32                             scale QA * QB
 constexpr uint32_t NET_MAGIC{0x4E4E4143};  // "CANN" in file byte order
 constexpr uint32_t NET_VERSION{1};
 
@@ -10,5 +19,9 @@ constexpr uint32_t NET_VERSION{1};
 // output weights by QB, output bias by QA * QB.
 constexpr int32_t QA{255};
 constexpr int32_t QB{64};
+
+// Centipawns per sigmoid unit: trainer target WDL = sigmoid(score /
+// EVAL_SCALE), engine eval in cp = net output * EVAL_SCALE.
+constexpr int32_t EVAL_SCALE{400};
 
 #endif  // !CHESS_AI_NNUE_NETWORK_HPP

@@ -78,7 +78,8 @@
       "name": "trainer",
       "configurePreset": "trainer",
       "targets": [
-        "train"
+        "train",
+        "export_net"
       ],
       "jobs": 0
     }

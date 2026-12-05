@@ -15,3 +15,7 @@ endif()
 add_executable(train ./train.cpp)
 target_link_libraries(train PRIVATE chess_nnue compiler_flags torch
                                     argparse::argparse)
+
+add_executable(export_net ./export_net.cpp)
+target_link_libraries(export_net PRIVATE chess_nnue compiler_flags torch
+                                         argparse::argparse)

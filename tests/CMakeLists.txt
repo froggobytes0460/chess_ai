@@ -67,3 +67,6 @@ add_chess_test(test_data_loader ./nnue/test_data_loader.cpp)
 add_chess_test(test_network ./nnue/test_network.cpp)
 target_compile_definitions(
   test_network PRIVATE NET_PATH="${PROJECT_SOURCE_DIR}/nets/run2_e5.nnue")
+add_chess_test(test_accumulator ./nnue/test_accumulator.cpp)
+target_compile_definitions(
+  test_accumulator PRIVATE NET_PATH="${PROJECT_SOURCE_DIR}/nets/run2_e5.nnue")

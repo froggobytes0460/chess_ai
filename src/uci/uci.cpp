@@ -8,6 +8,7 @@
 #include <chess_ai/search/tt.hpp>
 #include <chess_ai/uci/bench.hpp>
 #include <chess_ai/uci/move_conv.hpp>
+#include <chess_ai/uci/time_manager.hpp>
 #include <chess_ai/uci/uci.hpp>
 #include <chrono>
 #include <concepts>
@@ -27,8 +28,6 @@
 namespace {
 constexpr std::string_view START_POS{
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"};
-constexpr int64_t MOVE_OVERHEAD_MS{50};
-constexpr int64_t DEFAULT_MOVES_TO_GO{30};
 constexpr int64_t HASH_DEFAULT_MB{16};
 constexpr int64_t HASH_MIN_MB{1};
 constexpr int64_t HASH_MAX_MB{1024};
@@ -152,12 +151,7 @@ void handleBench(Engine& eng, std::istringstream& args, std::ostream& out) {
 
 void handleGo(Engine& eng, std::istringstream& args, std::ostream& out) {
   SearchLimits limits{};
-  std::optional<int64_t> wtime;
-  std::optional<int64_t> btime;
-  std::optional<int64_t> movetime;
-  int64_t winc{0};
-  int64_t binc{0};
-  int64_t movestogo{0};
+  TimeControl tc{};
   std::string token;
 
   eng.infinite = false;
@@ -168,35 +162,25 @@ void handleGo(Engine& eng, std::istringstream& args, std::ostream& out) {
     } else if (token == "nodes") {
       limits.nodes = readOrDefault(args, limits.nodes);
     } else if (token == "movetime") {
-      movetime = readOpt<int64_t>(args);
+      tc.movetime = readOpt<int64_t>(args);
     } else if (token == "wtime") {
-      wtime = readOpt<int64_t>(args);
+      tc.wtime = readOpt<int64_t>(args);
     } else if (token == "btime") {
-      btime = readOpt<int64_t>(args);
+      tc.btime = readOpt<int64_t>(args);
     } else if (token == "winc") {
-      winc = readOrDefault<int64_t>(args, 0);
+      tc.winc = readOrDefault<int64_t>(args, 0);
     } else if (token == "binc") {
-      binc = readOrDefault<int64_t>(args, 0);
+      tc.binc = readOrDefault<int64_t>(args, 0);
     } else if (token == "movestogo") {
-      movestogo = readOrDefault<int64_t>(args, 0);
+      tc.movestogo = readOrDefault<int64_t>(args, 0);
     } else if (token == "infinite") {
       eng.infinite = true;
     }
   }
 
-  const bool is_white{eng.pos.sideToMove() == Color::WHITE};
-  const std::optional<int64_t> time{is_white ? wtime : btime};
-  const int64_t inc{is_white ? winc : binc};
-
   const auto start{std::chrono::steady_clock::now()};
-  if (movetime.has_value()) {
-    limits.deadline = start + std::chrono::milliseconds(*movetime);
-  } else if (time.has_value()) {
-    const int64_t mtg{movestogo > 0 ? movestogo : DEFAULT_MOVES_TO_GO};
-    int64_t budget{(*time / mtg) + (inc / 2)};
-    budget = std::min(budget, *time - MOVE_OVERHEAD_MS);
-    budget = std::max<int64_t>(budget, 1);
-    limits.deadline = start + std::chrono::milliseconds(budget);
+  if (const auto budget{timeBudgetMs(tc, eng.pos.sideToMove())}) {
+    limits.deadline = start + std::chrono::milliseconds(*budget);
   }
 
   stopEngine(eng);

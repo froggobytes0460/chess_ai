@@ -58,6 +58,7 @@ add_chess_test(test_see ./search/test_see.cpp)
 add_chess_test(test_move_conv ./uci/test_move_conv.cpp)
 add_chess_test(test_uci ./uci/test_uci.cpp)
 add_chess_test(test_bench ./uci/test_bench.cpp)
+add_chess_test(test_time_manager ./uci/test_time_manager.cpp)
 
 # nnue
 add_chess_test(test_training_data ./nnue/test_training_data.cpp)

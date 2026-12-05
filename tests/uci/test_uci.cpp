@@ -3,9 +3,9 @@
 #include <chess_ai/board/position.hpp>
 #include <chess_ai/uci/move_conv.hpp>
 #include <chess_ai/uci/uci.hpp>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <ostream>
 #include <sstream>
 #include <string>
@@ -76,12 +76,12 @@ struct LegalCase {
   *out << param.name << " '" << param.script << '\'';
 }
 
-// Each case gets a budget far below `MAX_ELAPSED_MS`; picking the wrong
-// clock (or none) instead gives a budget far above it.
-constexpr int64_t MAX_ELAPSED_MS{500};
-// Appended to every `go` so a broken time limit fails fast instead of
-// searching forever (~5 s in debug).
-constexpr std::string_view NODE_GUARD{" nodes 4000000\n"};
+// Node limit appended to every time-limited `go`. A deadline that never
+// reaches the search runs into this limit (startpos to `MAX_DEPTH` 12 takes
+// ~3.7M nodes; keep the guard well below that), a working one stops far below
+// it. Node counts do not depend on machine load, unlike wall-clock checks
+// (budget math itself is tested exactly in test_time_manager.cpp).
+constexpr uint64_t NODE_GUARD{1000000};
 
 // `go` is the go line without trailing newline; NODE_GUARD is appended.
 struct TimeCase {
@@ -89,6 +89,16 @@ struct TimeCase {
   std::string_view position;
   std::string_view go;
 };
+
+// Returns the node count of the last "info ... nodes N" line, or 0 if none.
+auto reportedNodes(const std::string& output) -> uint64_t {
+  constexpr std::string_view KEY{" nodes "};
+  const size_t pos{output.rfind(KEY)};
+  if (pos == std::string::npos) {
+    return 0;
+  }
+  return std::stoull(output.substr(pos + KEY.size()));
+}
 
 // NOLINTNEXTLINE(readability-identifier-naming) Google GTest uses this name
 [[maybe_unused]] void PrintTo(const TimeCase& param, std::ostream* out) {
@@ -392,60 +402,32 @@ INSTANTIATE_TEST_SUITE_P(
 
 class UciTimeTest : public testing::TestWithParam<TimeCase> {};
 
-TEST_P(UciTimeTest, ReturnsWithinBudget) {
+TEST_P(UciTimeTest, DeadlineStopsSearchBeforeNodeGuard) {
   const TimeCase& param = GetParam();
-  const std::string script = std::string{param.position} + "\n" +
-                             std::string(param.go) + std::string(NODE_GUARD);
-  const auto start = std::chrono::steady_clock::now();
+  const std::string script{
+      std::format("{}\n{} nodes {}\n", param.position, param.go, NODE_GUARD)};
   const std::string output{run(script)};
-  const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-      std::chrono::steady_clock::now() - start);
   EXPECT_FALSE(bestMove(output).empty()) << "output:\n" << output;
-  EXPECT_LT(elapsed.count(), MAX_ELAPSED_MS) << "output:\n" << output;
+  EXPECT_LT(reportedNodes(output), NODE_GUARD) << "output:\n" << output;
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    TimeBudgets, UciTimeTest,
-    testing::Values(
-        // Budget 1000 / 30 ms; black's clock would give ~33 s.
-        TimeCase{
-            .name = "UsesWhiteClock",
-            .position = "position startpos",
-            .go = "go wtime 1000 btime 1000000",
-        },
-        // Budget 1000 / 30 ms; white's clock would give ~33 s.
-        TimeCase{
-            .name = "UsesBlackClock",
-            .position = "position startpos moves e2e4",
-            .go = "go wtime 1000000 btime 1000",
-        },
-        // time - overhead < 0: budget clamps to 1 ms.
-        TimeCase{
-            .name = "NegativeClock",
-            .position = "position startpos",
-            .go = "go wtime -100 btime -100",
-        },
-        // 60 / 30 + 100000 / 2 ms capped to 60 - 50 = 10 ms.
-        TimeCase{
-            .name = "IncrementCappedByClock",
-            .position = "position startpos",
-            .go = "go wtime 60 btime 60 winc 100000 binc 100000",
-        },
-        // movetime wins over clock that would give ~33 s.
-        TimeCase{
-            .name = "MoveTimeOverridesClock",
-            .position = "position startpos",
-            .go = "go movetime 50 wtime 1000000 btime 1000000",
-        },
-        // Budget 30000 / 300 ms; default 30 moves would give 1 s.
-        TimeCase{
-            .name = "MovesToGo",
-            .position = "position startpos",
-            .go = "go wtime 30000 btime 30000 movestogo 300",
-        }),
-    [](const testing::TestParamInfo<TimeCase>& info) -> std::string {
-      return std::string(info.param.name);
-    });
+INSTANTIATE_TEST_SUITE_P(TimeLimits, UciTimeTest,
+                         testing::Values(
+                             // Budget 1000 / 30 ms for white.
+                             TimeCase{
+                                 .name = "Clock",
+                                 .position = "position startpos",
+                                 .go = "go wtime 1000 btime 1000000",
+                             },
+                             TimeCase{
+                                 .name = "MoveTime",
+                                 .position = "position startpos",
+                                 .go = "go movetime 50",
+                             }),
+                         [](const testing::TestParamInfo<TimeCase>& info)
+                             -> std::string {
+                           return std::string(info.param.name);
+                         });
 
 class UciBestMoveCountTest : public testing::TestWithParam<BestMoveCountCase> {
 };

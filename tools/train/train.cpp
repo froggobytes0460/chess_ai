@@ -30,6 +30,10 @@ namespace {
 constexpr double LR_DROP_FACTOR{0.1};
 constexpr int64_t PROGRESS_BATCHES{100};
 constexpr size_t PREFETCH_DEPTH{2};  // batches ready on device ahead of use
+// Float output weight bound: quantized (x QB) stays within MAX_OUTPUT_WEIGHT.
+constexpr double OUTPUT_WEIGHT_CLAMP{
+    static_cast<double>(MAX_OUTPUT_WEIGHT) / QB,
+};
 
 struct Config {
   std::filesystem::path data;
@@ -178,6 +182,8 @@ auto runPass(Nnue& model, DataLoader& loader, const torch::Device& device,
         opt->zero_grad();
         loss.backward();
         opt->step();
+        const torch::NoGradGuard clamp_guard;
+        model->l1->weight.clamp_(-OUTPUT_WEIGHT_CLAMP, OUTPUT_WEIGHT_CLAMP);
       }
       sum += loss.detach() * static_cast<double>(batch->size);
       positions += batch->size;

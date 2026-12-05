@@ -32,8 +32,6 @@ constexpr auto INT16_LIMIT{
 constexpr auto INT32_LIMIT{
     static_cast<double>(std::numeric_limits<int32_t>::max()),
 };
-// Output weights: c * w_q (c <= QA) must fit int16 for the mullo/madd trick.
-constexpr double OUTPUT_WEIGHT_LIMIT{INT16_LIMIT / QA_D};
 
 struct Config {
   std::filesystem::path checkpoint;
@@ -84,7 +82,7 @@ auto layers(Nnue& model) -> std::array<Layer, 4> {
               .name = "l1.weight",
               .weights = model->l1->weight,
               .scale = QB_D,
-              .limit = OUTPUT_WEIGHT_LIMIT,
+              .limit = static_cast<double>(MAX_OUTPUT_WEIGHT),
               .dtype = torch::kInt16,
           },
           {

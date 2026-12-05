@@ -1,0 +1,16 @@
+# Normalize text files to LF in the repo and working tree.
+* text=auto eol=lf
+
+# Source: C++ hunk headers in diffs.
+*.cpp text diff=cpp
+*.hpp text diff=cpp
+*.h   text diff=cpp
+
+# Scripts must stay LF to run.
+*.sh text eol=lf
+
+# Binary: no EOL conversion, no textual diff, no merge.
+*.nnue binary
+*.bin  binary
+*.pt   binary
+*.zip  binary

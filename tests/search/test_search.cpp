@@ -22,6 +22,8 @@ struct SearchCase {
   int16_t depth{};
   std::optional<Move>
       best_move{};  // NOLINT(readability-redundant-member-init) GGC compliance
+  std::optional<Move>
+      avoid_move{};  // NOLINT(readability-redundant-member-init) GGC compliance
 };
 
 // NOLINTNEXTLINE(readability-identifier-naming) Google GTest uses this name
@@ -67,6 +69,9 @@ TEST_P(SearchTest, SearchTest) {
 
   if (param.best_move.has_value()) {
     EXPECT_EQ(res.best_move, param.best_move);
+  }
+  if (param.avoid_move.has_value()) {
+    EXPECT_NE(res.best_move, param.avoid_move);
   }
   if (param.expected_score.has_value()) {
     EXPECT_EQ(res.score, param.expected_score);
@@ -117,24 +122,26 @@ INSTANTIATE_TEST_SUITE_P(
             .depth = 2,
         },
         // Quiescence: Qxd5 wins a knight but exd5 loses the queen; only
-        // qsearch sees the recapture at depth 1. Rxa7 wins a pawn safely.
+        // qsearch sees the recapture at depth 1. Which safe move the net
+        // prefers is eval-dependent, so only the blunder is checked.
         // Pawn shield and d5 knight leave White no checks, so the check
         // extension cannot deepen the search.
         SearchCase{
             .name = "QuiescenceAvoidsDefendedCapture",
             .fen = "6k1/p4ppp/4p3/3n4/8/8/8/R2Q2K1 w - - 0 1",
             .depth = 1,
-            .best_move = Move(Square::A1, Square::A7, MoveFlag::CAPTURE),
+            .avoid_move = Move(Square::D1, Square::D5, MoveFlag::CAPTURE),
         },
         // Quiescence: Rxa6 wins a knight but leaves the queen to exd4; only
-        // qsearch sees the reply at depth 1. Qxe5 removes the attacker.
+        // qsearch sees the reply at depth 1. Which safe move the net
+        // prefers is eval-dependent, so only the blunder is checked.
         // Pawn shield and d5 pawn leave White no checks, so the check
         // extension cannot deepen the search.
         SearchCase{
             .name = "QuiescenceSavesAttackedQueen",
             .fen = "6k1/5ppp/n7/3Pp3/3Q4/8/8/R5K1 w - - 0 1",
             .depth = 1,
-            .best_move = Move(Square::D4, Square::E5, MoveFlag::CAPTURE),
+            .avoid_move = Move(Square::A1, Square::A6, MoveFlag::CAPTURE),
         }),
     [](const testing::TestParamInfo<SearchCase>& info) -> std::string {
       return info.param.name;

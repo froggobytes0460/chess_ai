@@ -1,40 +1,46 @@
-#include <algorithm>
-#include <chess_ai/core/bitops.hpp>
-#include <chess_ai/core/types.hpp>
 #include <chess_ai/eval/eval.hpp>
+#include <chess_ai/nnue/accumulator.hpp>
+#include <chess_ai/nnue/network.hpp>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
-#include "pst.hpp"
+#ifndef NET_PATH
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage) set by CMake
+#define NET_PATH ""
+#endif  // !NET_PATH
+
+namespace {
+auto loadNet() -> std::unique_ptr<Network> {
+  std::ifstream in{std::filesystem::path{NET_PATH}, std::ios::binary};
+  if (!in) {
+    throw std::runtime_error{std::string{"cannot open "} + NET_PATH};
+  }
+  const std::vector<char> chars{std::istreambuf_iterator<char>{in},
+                                std::istreambuf_iterator<char>{}};
+  std::vector<std::byte> bytes(chars.size());
+  std::memcpy(bytes.data(), chars.data(), chars.size());
+  auto net{std::make_unique<Network>()};
+  loadNetwork(bytes, *net);
+  return net;
+}
+
+auto network() -> const Network& {
+  static const std::unique_ptr<Network> net{loadNet()};
+  return *net;
+}
+}  // namespace
 
 auto evaluate(const Position& pos) -> int32_t {
-  int32_t mg{};
-  int32_t eg{};
-  int32_t phase{};
-  for (const Color col : {Color::WHITE, Color::BLACK}) {
-    const int32_t sign{col == Color::WHITE ? 1 : -1};
-    for (const PieceType pt : {
-             PieceType::KING,
-             PieceType::QUEEN,
-             PieceType::ROOK,
-             PieceType::BISHOP,
-             PieceType::KNIGHT,
-             PieceType::PAWN,
-         }) {
-      BitBoard bb{pos.pieces(col, pt)};
-      phase += popCount(bb) * phaseWeight(pt);
-      while (bb != 0) {
-        const Square sq{popLSB(bb)};
-        mg += sign * mgScore(col, pt, sq);
-        eg += sign * egScore(col, pt, sq);
-      }
-    }
-  }
-  // Blend middlegame and endgame scores by remaining material; promotions can
-  // push `phase` past the starting total.
-  phase = std::min(phase, MAX_PHASE);
-  int32_t score{((mg * phase) + (eg * (MAX_PHASE - phase))) / MAX_PHASE};
-  if (pos.sideToMove() == Color::BLACK) {
-    score = -score;
-  }
-  return score;
+  Accumulator acc;
+  refresh(network(), pos, acc);
+  return forward(network(), acc, pos.sideToMove());
 }

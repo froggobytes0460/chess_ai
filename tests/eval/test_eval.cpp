@@ -5,6 +5,7 @@
 #include <chess_ai/board/position.hpp>
 #include <chess_ai/eval/eval.hpp>
 #include <cstdint>
+#include <limits>
 #include <ostream>
 #include <sstream>
 #include <string>
@@ -12,10 +13,12 @@
 #include <vector>
 
 namespace {
+// Net scores are not hand-computable, so cases check a range, not a value.
 struct EvalCase {
   std::string_view name;
   std::string_view fen;
-  int32_t expected;
+  int32_t min{std::numeric_limits<int32_t>::min()};
+  int32_t max{std::numeric_limits<int32_t>::max()};
 };
 
 struct SymmetryCase {
@@ -79,68 +82,52 @@ auto mirrorFen(std::string_view fen) -> std::string {
   return mirrored + ' ' + (side == "w" ? "b" : "w") + ' ' + castling + ' ' +
          en_passant + clocks;
 }
-
-// Returns `fen` with the side to move swapped.
-auto flipSideToMove(std::string_view fen) -> std::string {
-  std::string flipped{fen};
-  const size_t side{flipped.find(' ') + 1};
-  flipped[side] = flipped[side] == 'w' ? 'b' : 'w';
-  return flipped;
-}
 }  // namespace
 
 class EvalTest : public testing::TestWithParam<EvalCase> {};
 
-TEST_P(EvalTest, ScoresPosition) {
+TEST_P(EvalTest, ScoresWithinRange) {
   const EvalCase& param = GetParam();
   const Position pos(param.fen);
-  EXPECT_EQ(evaluate(pos), param.expected);
+  const int32_t score{evaluate(pos)};
+  EXPECT_GE(score, param.min);
+  EXPECT_LE(score, param.max);
 }
 
-// Expected scores are hand-computed from the PeSTO tables. Kings on E1/E8
-// cancel in all of them.
 INSTANTIATE_TEST_SUITE_P(
     Positions, EvalTest,
     testing::Values(
         EvalCase{
-            .name = "StartPositionIsEqual",
+            .name = "StartPositionNearEqual",
             .fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            .expected = 0},
-        // Phase 0, pure endgame: eg pawn 94 + E2 bonus 13.
-        EvalCase{.name = "PawnUpEndgameUsesEndgameScore",
-                 .fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1",
-                 .expected = 107},
-        // Phase 4: mg 1025 + 10 = 1035, eg 936 - 43 = 893;
-        // (1035 * 4 + 893 * 20) / 24 = 916.
-        EvalCase{.name = "QueenUpTapersByPhase",
+            .min = -100,
+            .max = 100},
+        EvalCase{.name = "QueenUpIsWinning",
                  .fen = "4k3/8/8/8/8/8/8/3QK3 w - - 0 1",
-                 .expected = 916},
+                 .min = 500},
         EvalCase{.name = "QueenUpSeenFromLosingSide",
                  .fen = "4k3/8/8/8/8/8/8/3QK3 b - - 0 1",
-                 .expected = -916},
-        // Seven queens give phase 28, clamped to 24: pure middlegame score,
-        // 7 * 1025 - 124 = 7051. Unclamped blend would give 7170.
-        EvalCase{.name = "PhaseClampedAfterPromotions",
-                 .fen = "4k3/8/8/8/8/8/8/QQQQKQQQ w - - 0 1",
-                 .expected = 7051}),
+                 .max = -500},
+        EvalCase{.name = "RookUpIsWinning",
+                 .fen = "4k3/8/8/8/8/8/8/R3K3 w - - 0 1",
+                 .min = 300},
+        EvalCase{.name = "BlackQueenUpIsLosingForWhite",
+                 .fen = "3qk3/8/8/8/8/8/8/4K3 w - - 0 1",
+                 .max = -500}),
     [](const testing::TestParamInfo<EvalCase>& info) -> std::string {
       return std::string(info.param.name);
     });
 
 class EvalSymmetryTest : public testing::TestWithParam<SymmetryCase> {};
 
+// Exact: features are side-to-move relative with ranks flipped for black, so a
+// color-flipped position gives identical inputs. No `eval(pos) ==
+// -eval(side flipped)` check: the net learns a tempo bonus.
 TEST_P(EvalSymmetryTest, MirroredPositionScoresSame) {
   const SymmetryCase& param = GetParam();
   const Position pos(param.fen);
   const Position mirrored(mirrorFen(param.fen));
   EXPECT_EQ(evaluate(pos), evaluate(mirrored));
-}
-
-TEST_P(EvalSymmetryTest, FlippingSideToMoveNegatesScore) {
-  const SymmetryCase& param = GetParam();
-  const Position pos(param.fen);
-  const Position flipped(flipSideToMove(param.fen));
-  EXPECT_EQ(evaluate(pos), -evaluate(flipped));
 }
 
 INSTANTIATE_TEST_SUITE_P(

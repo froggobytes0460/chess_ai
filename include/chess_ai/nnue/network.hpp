@@ -1,8 +1,14 @@
 #ifndef CHESS_AI_NNUE_NETWORK_HPP
 #define CHESS_AI_NNUE_NETWORK_HPP
 
+#include <array>
+#include <bit>
+#include <chess_ai/nnue/features.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
+#include <type_traits>
 
 // Net file layout (little-endian, no padding), written by tools/train
 // export_net:
@@ -29,5 +35,37 @@ constexpr int32_t MAX_OUTPUT_WEIGHT{std::numeric_limits<int16_t>::max() / QA};
 // Centipawns per sigmoid unit: trainer target WDL = sigmoid(score /
 // EVAL_SCALE), engine eval in cp = net output * EVAL_SCALE.
 constexpr int32_t EVAL_SCALE{400};
+
+// Output layer input: concat(stm accumulator, nstm accumulator).
+constexpr size_t OUTPUT_INPUTS{2 * static_cast<size_t>(HIDDEN_SIZE)};
+
+using FtRow = std::array<int16_t, HIDDEN_SIZE>;
+
+struct Network {
+  alignas(64) std::array<FtRow, NUM_FEATURES> ft_weights;
+  alignas(64) FtRow ft_bias;
+  alignas(64) std::array<int16_t, OUTPUT_INPUTS> out_weights;  // stm half first
+  int32_t out_bias;
+};
+
+static_assert(std::endian::native == std::endian::little);
+static_assert(HIDDEN_SIZE % 16 == 0);
+static_assert(std::is_trivially_copyable_v<Network>);
+static_assert(sizeof(Network::ft_weights) ==
+              static_cast<size_t>(NUM_FEATURES * HIDDEN_SIZE) *
+                  sizeof(int16_t));
+
+constexpr size_t NET_HEADER_BYTES{4 * sizeof(uint32_t)};
+constexpr size_t NET_FILE_BYTES{
+    NET_HEADER_BYTES +
+        (sizeof(int16_t) *
+         ((NUM_FEATURES * HIDDEN_SIZE) + HIDDEN_SIZE + OUTPUT_INPUTS)) +
+        sizeof(int32_t),
+};
+
+// Parses a net file image (layout above) into `net`. Throws
+// std::runtime_error on wrong size, header mismatch (magic, version, dims), or
+// FT weights that could overflow the int16 accumulator.
+void loadNetwork(std::span<const std::byte> bytes, Network& net);
 
 #endif  // !CHESS_AI_NNUE_NETWORK_HPP

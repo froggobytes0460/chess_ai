@@ -24,7 +24,7 @@
 // (clang-tidy reads build/trainer/compile_commands.json, which has no tests).
 #ifndef NET_PATH
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define NET_PATH "nets/run2_e5.nnue"
+#define NET_PATH ""
 #endif
 
 namespace {

@@ -6,6 +6,7 @@
 #include <chess_ai/core/types.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "zobrist_key.hpp"
 
@@ -138,8 +139,8 @@ void Position::setCastlingRights(uint8_t rights) {
 
 auto Position::isRepetition() const -> bool {
   const size_t n = std::min<size_t>(half_move_clock_, history_count_);
-  const auto* const end = history_.data() + history_count_;
-  return std::find(end - n, end, zobrist_key_) != end;
+  const auto recent = std::span(history_).first(history_count_).last(n);
+  return std::ranges::find(recent, zobrist_key_) != recent.end();
 }
 
 auto Position::isInsufficientMaterial() const -> bool {

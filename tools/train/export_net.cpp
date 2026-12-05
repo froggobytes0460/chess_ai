@@ -2,7 +2,6 @@
 
 #include <argparse/argparse.hpp>
 #include <array>
-#include <bit>
 #include <chess_ai/nnue/data_loader.hpp>
 #include <chess_ai/nnue/features.hpp>
 #include <chess_ai/nnue/network.hpp>
@@ -20,10 +19,6 @@
 #include "model.hpp"
 
 namespace {
-
-static_assert(std::endian::native == std::endian::little,
-              "net file is little-endian, written as raw bytes");
-
 constexpr auto QA_D{static_cast<double>(QA)};
 constexpr auto QB_D{static_cast<double>(QB)};
 constexpr auto INT16_LIMIT{

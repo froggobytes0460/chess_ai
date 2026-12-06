@@ -4,6 +4,7 @@
 #include <array>
 #include <chess_ai/core/types.hpp>
 #include <cstdint>
+#include <utility>
 
 // Move flags encoding special move semantics
 // (promotion/castle/en-passant/double-push), laid out so bit 3 marks a capture
@@ -96,5 +97,15 @@ class Move {
     return bits_ != other.bits_;
   }
 };
+
+// Rook `{from, to}` squares for a castling move whose king lands on
+// `move.to()`. Only valid if `move.isCastle()`.
+constexpr auto castlingRookMove(Move move) -> std::pair<Square, Square> {
+  const int king_to{static_cast<int>(move.to())};
+  if (move.flag() == MoveFlag::CASTLE_KINGSIDE) {
+    return {static_cast<Square>(king_to + 1), static_cast<Square>(king_to - 1)};
+  }
+  return {static_cast<Square>(king_to - 2), static_cast<Square>(king_to + 1)};
+}
 
 #endif  // !CHESS_AI_CORE_MOVE_HPP

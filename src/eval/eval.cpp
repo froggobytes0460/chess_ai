@@ -1,3 +1,7 @@
+#include <cassert>
+#include <chess_ai/board/position.hpp>
+#include <chess_ai/core/move.hpp>
+#include <chess_ai/core/types.hpp>
 #include <chess_ai/eval/eval.hpp>
 #include <chess_ai/nnue/accumulator.hpp>
 #include <chess_ai/nnue/network.hpp>
@@ -42,5 +46,32 @@ auto network() -> const Network& {
 auto evaluate(const Position& pos) -> int32_t {
   Accumulator acc;
   refresh(network(), pos, acc);
+  return forward(network(), acc, pos.sideToMove());
+}
+
+EvalStack::EvalStack(size_t plies) : stack_(plies) {}
+
+void EvalStack::reset(const Position& root) {
+  refresh(network(), root, stack_[0]);
+}
+
+void EvalStack::push(int ply, const Position& pos_after, Move move,
+                     Piece captured) {
+  const auto i{static_cast<size_t>(ply)};
+  update(network(), stack_[i - 1], stack_[i], pos_after, move, captured);
+}
+
+void EvalStack::pushNull(int ply) {
+  const auto i{static_cast<size_t>(ply)};
+  stack_[i] = stack_[i - 1];
+}
+
+auto EvalStack::evaluate(const Position& pos, int ply) const -> int32_t {
+  const Accumulator& acc{stack_[static_cast<size_t>(ply)]};
+#ifndef NDEBUG
+  Accumulator expected;
+  refresh(network(), pos, expected);
+  assert(acc.values == expected.values && "incremental != refresh");
+#endif
   return forward(network(), acc, pos.sideToMove());
 }

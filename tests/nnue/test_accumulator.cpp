@@ -2,7 +2,10 @@
 
 #include <cctype>
 #include <chess_ai/board/position.hpp>
+#include <chess_ai/core/move.hpp>
+#include <chess_ai/core/move_list.hpp>
 #include <chess_ai/core/types.hpp>
+#include <chess_ai/movegen/movegen.hpp>
 #include <chess_ai/nnue/accumulator.hpp>
 #include <chess_ai/nnue/network.hpp>
 #include <cstddef>
@@ -13,6 +16,7 @@
 #include <ios>
 #include <iterator>
 #include <memory>
+#include <ostream>
 #include <ranges>
 #include <sstream>
 #include <stdexcept>
@@ -183,3 +187,100 @@ INSTANTIATE_TEST_SUITE_P(
             .trainer_cp = -217.83,
         }),
     nameEvalCase);
+
+namespace {
+struct TreeCase {
+  const char* name;
+  const char* fen;
+  int depth;
+};
+
+// NOLINTNEXTLINE(readability-identifier-naming) GoogleTest looks up this name.
+[[maybe_unused]] void PrintTo(const TreeCase& c, std::ostream* os) {
+  *os << c.name << " depth " << c.depth;
+}
+
+auto nameTreeCase(const ::testing::TestParamInfo<TreeCase>& info)
+    -> std::string {
+  return info.param.name;
+}
+
+// Walks every legal line to `depth`, updating `acc` incrementally; counts
+// nodes whose incremental accumulator differs from a full refresh and keeps
+// the first such position + move for the failure message.
+void checkTree(Position& pos, const Accumulator& acc, int depth,
+               size_t& mismatches, std::string& first) {
+  if (depth == 0) {
+    return;
+  }
+  MoveList moves;
+  generateLegalMoves(pos, moves);
+  for (const Move move : moves) {
+    const std::string before{pos.toFEN()};
+    const MoveState state{pos.makeMove(move)};
+    Accumulator child;
+    update(testNet(), acc, child, pos, move, state.captured);
+    Accumulator expected;
+    refresh(testNet(), pos, expected);
+    if (child.values != expected.values) {
+      if (mismatches++ == 0) {
+        first = before + " move raw " + std::to_string(move.raw());
+      }
+    }
+    checkTree(pos, child, depth - 1, mismatches, first);
+    pos.undoMove(move, state);
+  }
+}
+
+class IncrementalTest : public ::testing::TestWithParam<TreeCase> {};
+}  // namespace
+
+// Incremental update after every legal move equals a full refresh, along
+// whole move trees (quiet, captures, en passant, promotions, castling).
+TEST_P(IncrementalTest, UpdateMatchesRefresh) {
+  const TreeCase& c{GetParam()};
+  Position pos{c.fen};
+  Accumulator root;
+  refresh(testNet(), pos, root);
+  size_t mismatches{0};
+  std::string first;
+  checkTree(pos, root, c.depth, mismatches, first);
+  EXPECT_EQ(mismatches, 0) << "first mismatch after: " << first;
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Trees, IncrementalTest,
+    ::testing::Values(
+        TreeCase{
+            .name = "Startpos",
+            .fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            .depth = 3,
+        },
+        // Castling both sides both colors, en passant.
+        TreeCase{
+            .name = "Kiwipete",
+            .fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R "
+                   "w KQkq - 0 1",
+            .depth = 2,
+        },
+        // En passant (incl. discovered-check pins).
+        TreeCase{
+            .name = "Pos3",
+            .fen = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+            .depth = 3,
+        },
+        // Promotions + capture promotions for both colors.
+        TreeCase{
+            .name = "Pos4",
+            .fen = "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 "
+                   "w kq - 0 1",
+            .depth = 2,
+        },
+        // Black en passant capture available immediately.
+        TreeCase{
+            .name = "BlackEnPassant",
+            .fen = "rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR "
+                   "b KQkq e3 0 3",
+            .depth = 2,
+        }),
+    nameTreeCase);

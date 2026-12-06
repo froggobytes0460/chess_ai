@@ -57,6 +57,8 @@ add_chess_test(test_see ./search/test_see.cpp)
 # uci
 add_chess_test(test_move_conv ./uci/test_move_conv.cpp)
 add_chess_test(test_uci ./uci/test_uci.cpp)
+target_compile_definitions(
+  test_uci PRIVATE NET_PATH="${PROJECT_SOURCE_DIR}/nets/run2_e5.nnue")
 add_chess_test(test_bench ./uci/test_bench.cpp)
 add_chess_test(test_time_manager ./uci/test_time_manager.cpp)
 

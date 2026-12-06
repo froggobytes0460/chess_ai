@@ -11,6 +11,13 @@
 #include <string>
 #include <string_view>
 
+// Set by tests/CMakeLists.txt (a real net file). Fallback only for clang-tidy,
+// whose compile database has no tests.
+#ifndef NET_PATH
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define NET_PATH ""
+#endif
+
 namespace {
 constexpr std::string_view STARTPOS{
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -138,91 +145,113 @@ TEST_P(UciResponseTest, OutputContainsExpected) {
       << output;
 }
 
-INSTANTIATE_TEST_SUITE_P(Responses, UciResponseTest,
-                         testing::Values(
-                             ResponseCase{
-                                 .name = "UciOk",
-                                 .script = "uci\n",
-                                 .expected = "uciok",
-                                 .present = true,
-                             },
-                             ResponseCase{
-                                 .name = "IdName",
-                                 .script = "uci\n",
-                                 .expected = "id name ",
-                                 .present = true,
-                             },
-                             ResponseCase{
-                                 .name = "HashOption",
-                                 .script = "uci\n",
-                                 .expected = "option name Hash type spin "
-                                             "default 16 min 1 max 1024\n",
-                                 .present = true,
-                             },
-                             ResponseCase{
-                                 .name = "ReadyOk",
-                                 .script = "isready\n",
-                                 .expected = "readyok",
-                                 .present = true,
-                             },
-                             ResponseCase{
-                                 .name = "UnknownCommandIgnored",
-                                 .script = "foo bar\nisready\n",
-                                 .expected = "readyok",
-                                 .present = true,
-                             },
-                             ResponseCase{
-                                 .name = "QuitStopsLoop",
-                                 .script = "quit\nisready\n",
-                                 .expected = "readyok",
-                                 .present = false,
-                             },
-                             ResponseCase{
-                                 .name = "GoPrintsInfo",
-                                 .script = "position startpos\ngo depth 1\n",
-                                 .expected = "info depth 1 ",
-                                 .present = true,
-                             },
-                             ResponseCase{
-                                 .name = "QuietScoreInCentipawns",
-                                 .script = "position startpos\ngo depth 2\n",
-                                 .expected = "score cp ",
-                                 .present = true,
-                             },
-                             // Ra8# next move.
-                             ResponseCase{
-                                 .name = "MateInOneScore",
-                                 .script = "position fen 6k1/5ppp/8/8/8/8/8/"
-                                           "R5K1 w - - 0 1\ngo depth 2\n",
-                                 .expected = "score mate 1 ",
-                                 .present = true,
-                             },
-                             ResponseCase{
-                                 .name = "MateScoreNotCentipawns",
-                                 .script = "position fen 6k1/5ppp/8/8/8/8/8/"
-                                           "R5K1 w - - 0 1\ngo depth 2\n",
-                                 .expected = "score cp ",
-                                 .present = false,
-                             },
-                             // Only move a3a4, then Rh1#.
-                             ResponseCase{
-                                 .name = "MatedInOneScore",
-                                 .script = "position fen 7r/8/8/8/8/P7/P1k5/"
-                                           "K7 w - - 0 1\ngo depth 3\n",
-                                 .expected = "score mate -1 ",
-                                 .present = true,
-                             },
-                             ResponseCase{
-                                 .name = "NoLegalMoveScoresZero",
-                                 .script = "position fen 7k/5Q2/6K1/8/8/8/8/8 "
-                                           "b - - 0 1\ngo depth 2\n",
-                                 .expected = "score cp 0 ",
-                                 .present = true,
-                             }),
-                         [](const testing::TestParamInfo<ResponseCase>& info)
-                             -> std::string {
-                           return std::string(info.param.name);
-                         });
+INSTANTIATE_TEST_SUITE_P(
+    Responses, UciResponseTest,
+    testing::Values(
+        ResponseCase{
+            .name = "UciOk",
+            .script = "uci\n",
+            .expected = "uciok",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "IdName",
+            .script = "uci\n",
+            .expected = "id name ",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "HashOption",
+            .script = "uci\n",
+            .expected = "option name Hash type spin "
+                        "default 16 min 1 max 1024\n",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "ReadyOk",
+            .script = "isready\n",
+            .expected = "readyok",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "UnknownCommandIgnored",
+            .script = "foo bar\nisready\n",
+            .expected = "readyok",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "QuitStopsLoop",
+            .script = "quit\nisready\n",
+            .expected = "readyok",
+            .present = false,
+        },
+        ResponseCase{
+            .name = "EvalFileOption",
+            .script = "uci\n",
+            .expected = "option name EvalFile type "
+                        "string default ",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "EvalFileLoaded",
+            .script = "setoption name EvalFile value " NET_PATH "\n",
+            .expected = "info string EvalFile loaded ",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "EvalFileMissingReportsError",
+            .script = "setoption name EvalFile value "
+                      "/nonexistent dir/x.nnue\n",
+            .expected = "info string EvalFile error: "
+                        "cannot open /nonexistent "
+                        "dir/x.nnue\n",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "GoPrintsInfo",
+            .script = "position startpos\ngo depth 1\n",
+            .expected = "info depth 1 ",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "QuietScoreInCentipawns",
+            .script = "position startpos\ngo depth 2\n",
+            .expected = "score cp ",
+            .present = true,
+        },
+        // Ra8# next move.
+        ResponseCase{
+            .name = "MateInOneScore",
+            .script = "position fen 6k1/5ppp/8/8/8/8/8/"
+                      "R5K1 w - - 0 1\ngo depth 2\n",
+            .expected = "score mate 1 ",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "MateScoreNotCentipawns",
+            .script = "position fen 6k1/5ppp/8/8/8/8/8/"
+                      "R5K1 w - - 0 1\ngo depth 2\n",
+            .expected = "score cp ",
+            .present = false,
+        },
+        // Only move a3a4, then Rh1#.
+        ResponseCase{
+            .name = "MatedInOneScore",
+            .script = "position fen 7r/8/8/8/8/P7/P1k5/"
+                      "K7 w - - 0 1\ngo depth 3\n",
+            .expected = "score mate -1 ",
+            .present = true,
+        },
+        ResponseCase{
+            .name = "NoLegalMoveScoresZero",
+            .script = "position fen 7k/5Q2/6K1/8/8/8/8/8 "
+                      "b - - 0 1\ngo depth 2\n",
+            .expected = "score cp 0 ",
+            .present = true,
+        }),
+    [](const testing::TestParamInfo<ResponseCase>& info) -> std::string {
+      return std::string(info.param.name);
+    });
 
 TEST(UciLoopTest, EmptyInputPrintsNothing) { EXPECT_EQ(run(""), ""); }
 
@@ -327,6 +356,19 @@ INSTANTIATE_TEST_SUITE_P(
         LegalCase{
             .name = "SetHashBadValueIgnored",
             .script = "setoption name Hash value x\ngo depth 3\n",
+            .fen = STARTPOS,
+        },
+        LegalCase{
+            .name = "EvalFileLoadedSearches",
+            .script = "setoption name EvalFile value " NET_PATH "\n"
+                      "go depth 3\n",
+            .fen = STARTPOS,
+        },
+        // Failed load keeps the previous (default) net.
+        LegalCase{
+            .name = "EvalFileErrorKeepsNet",
+            .script = "setoption name EvalFile value /nonexistent.nnue\n"
+                      "go depth 3\n",
             .fen = STARTPOS,
         },
         LegalCase{

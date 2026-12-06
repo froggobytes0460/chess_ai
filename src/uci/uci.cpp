@@ -4,6 +4,7 @@
 #include <chess_ai/board/position.hpp>
 #include <chess_ai/core/move.hpp>
 #include <chess_ai/core/types.hpp>
+#include <chess_ai/eval/eval.hpp>
 #include <chess_ai/search/search.hpp>
 #include <chess_ai/search/tt.hpp>
 #include <chess_ai/uci/bench.hpp>
@@ -20,6 +21,7 @@
 #include <optional>
 #include <ostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <syncstream>
@@ -116,15 +118,38 @@ void handlePosition(Engine& eng, std::istringstream& args) {
   }
 }
 
+// `setoption name EvalFile value <path>`: path = rest of line (may contain
+// spaces). Load failure keeps the current net and reports `info string`.
+void setEvalFile(Engine& eng, std::istringstream& args, std::ostream& out) {
+  std::string path;
+  std::getline(args >> std::ws, path);
+  if (path.empty()) {
+    return;
+  }
+  stopEngine(eng);
+  try {
+    loadEvalFile(path);
+    std::osyncstream{out} << "info string EvalFile loaded " << path
+                          << std::endl;
+  } catch (const std::runtime_error& e) {
+    std::osyncstream{out} << "info string EvalFile error: " << e.what()
+                          << std::endl;
+  }
+}
+
 // `setoption name <id> [value <x>]`; unknown options and bad values ignored.
-void handleSetOption(Engine& eng, std::istringstream& args) {
+void handleSetOption(Engine& eng, std::istringstream& args, std::ostream& out) {
   std::string token;
   std::string name;
   args >> token >> name;
-  if (token != "name" || name != "Hash") {
+  if (token != "name" || (name != "Hash" && name != "EvalFile")) {
     return;
   }
   if (!(args >> token) || token != "value") {
+    return;
+  }
+  if (name == "EvalFile") {
+    setEvalFile(eng, args, out);
     return;
   }
   const auto mb{readOpt<int64_t>(args)};
@@ -221,6 +246,8 @@ void uciLoop(std::istream& in_stream, std::ostream& out_stream) {
                  "option name Hash type spin default "
                  "{} min {} max {}\n",
                  HASH_DEFAULT_MB, HASH_MIN_MB, HASH_MAX_MB)
+          << "option name EvalFile type string default " << defaultEvalFile()
+          << '\n'
           << "uciok" << std::endl;
     } else if (cmd == "isready") {
       std::osyncstream{out_stream} << "readyok" << std::endl;
@@ -229,7 +256,7 @@ void uciLoop(std::istream& in_stream, std::ostream& out_stream) {
       eng.tt.clear();
       eng.pos = Position{START_POS};
     } else if (cmd == "setoption") {
-      handleSetOption(eng, args);
+      handleSetOption(eng, args, out_stream);
     } else if (cmd == "position") {
       handlePosition(eng, args);
     } else if (cmd == "go") {

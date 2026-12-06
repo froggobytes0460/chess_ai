@@ -8,6 +8,7 @@
 #include <limits>
 #include <ostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -117,6 +118,15 @@ INSTANTIATE_TEST_SUITE_P(
     [](const testing::TestParamInfo<EvalCase>& info) -> std::string {
       return std::string(info.param.name);
     });
+
+// Failed load throws and keeps the current net.
+TEST(EvalFileTest, MissingFileThrowsAndKeepsNet) {
+  const Position pos{
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"};
+  const int32_t before{evaluate(pos)};
+  EXPECT_THROW(loadEvalFile("/nonexistent.nnue"), std::runtime_error);
+  EXPECT_EQ(evaluate(pos), before);
+}
 
 class EvalSymmetryTest : public testing::TestWithParam<SymmetryCase> {};
 

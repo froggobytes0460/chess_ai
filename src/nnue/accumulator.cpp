@@ -53,9 +53,12 @@ void update(const Network& net, const Accumulator& parent, Accumulator& child,
   const Square from{move.from()};
   const Square to{move.to()};
   const Color us{opposite(pos_after.sideToMove())};  // side that moved
-  const Piece moved{pos_after.pieceAt(to)};  // promoted piece if promotion
+  const bool promotion{move.isPromotion()};
   const Piece moved_before{
-      move.isPromotion() ? makePiece(us, PieceType::PAWN) : moved,
+      promotion ? makePiece(us, PieceType::PAWN) : pos_after.pieceAt(to),
+  };
+  const Piece moved{
+      promotion ? makePiece(us, move.promotionType()) : moved_before,
   };
   // En passant: captured pawn sits behind `to` (rank 5 <-> 6, 4 <-> 3).
   const Square capture_sq{

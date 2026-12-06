@@ -63,13 +63,17 @@ void scoreMoves(const Position& pos, const MoveList& move_list,
 }
 
 void pickNext(MoveList& move_list, ScoreList& score_list, size_t i) {
-  // NOLINTBEGIN(readability-qualified-auto) Pointer arithmetic typing issues
-  const auto first = score_list.begin() + static_cast<ptrdiff_t>(i);
-  const auto last =
-      score_list.begin() + static_cast<ptrdiff_t>(move_list.size());
-  // NOLINTEND(readability-qualified-auto)
-  const auto j =
-      static_cast<size_t>(std::max_element(first, last) - score_list.begin());
+  // Branchless scan instead of `max_element`: both selects compile to cmov, so
+  // no mispredicted compare per move. Strict `>` keeps the first maximum, same
+  // order as `max_element`.
+  size_t j{i};
+  int32_t best{score_list[i]};
+  for (size_t k{i + 1}; k < move_list.size(); ++k) {
+    const int32_t s{score_list[k]};
+    const bool better{s > best};
+    j = better ? k : j;
+    best = better ? s : best;
+  }
   std::swap(score_list[i], score_list[j]);
   std::swap(move_list[i], move_list[j]);
 }

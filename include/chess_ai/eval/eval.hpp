@@ -7,6 +7,8 @@
 #include <chess_ai/nnue/accumulator.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <string_view>
 #include <vector>
 
 // Full evaluation from scratch (refresh + forward), side-to-move perspective.
@@ -33,5 +35,14 @@ class EvalStack {
  private:
   std::vector<Accumulator> stack_;
 };
+
+// Compile-time default net path, loaded on first `evaluate` unless
+// `loadEvalFile` ran first.
+[[nodiscard]] auto defaultEvalFile() -> std::string_view;
+
+// Replaces the engine net with the one at `path`. Throws `std::runtime_error`
+// if the file cannot be read or is not a valid net; the current net stays.
+// Not thread-safe: no evaluation may run concurrently.
+void loadEvalFile(const std::filesystem::path& path);
 
 #endif  // !CHESS_AI_EVAL_EVAL_HPP

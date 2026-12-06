@@ -15,6 +15,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifndef NET_PATH
@@ -23,10 +24,10 @@
 #endif  // !NET_PATH
 
 namespace {
-auto loadNet() -> std::unique_ptr<Network> {
-  std::ifstream in{std::filesystem::path{NET_PATH}, std::ios::binary};
+auto loadNet(const std::filesystem::path& path) -> std::unique_ptr<Network> {
+  std::ifstream in{path, std::ios::binary};
   if (!in) {
-    throw std::runtime_error{std::string{"cannot open "} + NET_PATH};
+    throw std::runtime_error{"cannot open " + path.string()};
   }
   const std::vector<char> chars{std::istreambuf_iterator<char>{in},
                                 std::istreambuf_iterator<char>{}};
@@ -37,11 +38,36 @@ auto loadNet() -> std::unique_ptr<Network> {
   return net;
 }
 
+// Default net loaded on first use (thread-safe static init); null if that
+// fails, so a missing default does not block `loadEvalFile`.
+auto netSlot() -> std::unique_ptr<Network>& {
+  static std::unique_ptr<Network> net{
+      []() -> std::unique_ptr<Network> {
+        try {
+          return loadNet(NET_PATH);
+        } catch (const std::runtime_error&) {
+          return nullptr;
+        }
+      }(),
+  };
+  return net;
+}
+
 auto network() -> const Network& {
-  static const std::unique_ptr<Network> net{loadNet()};
+  const std::unique_ptr<Network>& net{netSlot()};
+  if (!net) {
+    throw std::runtime_error{std::string{"no net loaded: cannot load "} +
+                             NET_PATH + ", set EvalFile"};
+  }
   return *net;
 }
 }  // namespace
+
+auto defaultEvalFile() -> std::string_view { return NET_PATH; }
+
+void loadEvalFile(const std::filesystem::path& path) {
+  netSlot() = loadNet(path);  // throws before replacing on failure
+}
 
 auto evaluate(const Position& pos) -> int32_t {
   Accumulator acc;

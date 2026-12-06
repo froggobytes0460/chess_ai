@@ -34,7 +34,7 @@
       "inherits": "_base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -march=native",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -march=native -DNDEBUG",
         "generate_tests": false
       }
     },
@@ -43,7 +43,7 @@
       "description": "Release preset + Debug Info + Frame pointers for perf.",
       "inherits": "release",
       "cacheVariables": {
-        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -march=native -g -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -march=native -DNDEBUG -g -fno-omit-frame-pointer",
         "build_tools": true
       }
     },

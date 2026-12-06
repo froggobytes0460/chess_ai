@@ -54,6 +54,7 @@ struct SearchContext {
   SearchLimits limits;
   TranspositionTable* tt{};
   std::atomic<bool>* stop{};
+  EvalStack* eval{};
   uint64_t nodes{};
   bool can_stop{false};
   OrderTables order{};  // NOLINT(readability-redundant-member-init): GCC
@@ -80,9 +81,9 @@ auto quiescence(Position& pos, int32_t alpha, int32_t beta, int ply,
   }
   ++ctx.nodes;
   if (ply >= MAX_PLY) {
-    return evaluate(pos);
+    return ctx.eval->evaluate(pos, ply);
   }
-  const int32_t stand_pat = evaluate(pos);
+  const int32_t stand_pat = ctx.eval->evaluate(pos, ply);
   if (stand_pat >= beta) {
     return stand_pat;
   }
@@ -117,6 +118,7 @@ auto quiescence(Position& pos, int32_t alpha, int32_t beta, int ply,
       }
       continue;
     }
+    ctx.eval->push(ply + 1, pos, move, state.captured);
     const int32_t score = -quiescence(pos, -beta, -alpha, ply + 1, ctx);
     pos.undoMove(move, state);
     if (isStopped(ctx)) {
@@ -140,7 +142,7 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
   }
   ++ctx.nodes;
   if (ply >= MAX_PLY) {
-    return evaluate(pos);
+    return ctx.eval->evaluate(pos, ply);
   }
   if (pos.isRepetition() || pos.isInsufficientMaterial() ||
       pos.halfMoveClock() >= 100) {
@@ -170,7 +172,7 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
 
   const bool pv_node = beta - alpha > 1;
   // Static eval is meaningless in check; -INF disables eval-based pruning.
-  const int32_t static_eval = in_check ? -INF : evaluate(pos);
+  const int32_t static_eval = in_check ? -INF : ctx.eval->evaluate(pos, ply);
 
   // Reverse futility pruning: eval so far above beta that opponent cannot
   // recover within remaining depth.
@@ -187,6 +189,7 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
       static_eval >= beta) {
     constexpr int R = 3;
     const MoveState state = pos.makeNullMove();
+    ctx.eval->pushNull(ply + 1);
     const int32_t score =
         -negamax(pos, depth - 1 - R, -beta, -beta + 1, ply + 1, ctx, false);
     pos.undoNullMove(state);
@@ -236,6 +239,7 @@ auto negamax(Position& pos, int depth, int32_t alpha, int32_t beta, int ply,
       pos.undoMove(move, state);
       continue;
     }
+    ctx.eval->push(ply + 1, pos, move, state.captured);
     int32_t score{};
     if (moves_searched == 0) {
       // PV move: full window, full depth.
@@ -320,6 +324,7 @@ auto rootSearch(Position& pos, int depth, int32_t alpha, int32_t beta,
       continue;
     }
     legal_moves_left = true;
+    ctx.eval->push(1, pos, move, state.captured);
     int32_t score{};
     if (moves_searched == 0) {
       score = -negamax(pos, depth - 1, -beta, -alpha, 1, ctx, true);
@@ -353,7 +358,10 @@ auto rootSearch(Position& pos, int depth, int32_t alpha, int32_t beta,
 auto search(Position& pos, const SearchLimits& limits, TranspositionTable& tt,
             std::atomic<bool>& stop) -> SearchResult {
   SearchResult result{};
-  SearchContext ctx{.limits = limits, .tt = &tt, .stop = &stop};
+  // Slots 0..MAX_PLY: evaluate runs at ply == MAX_PLY. Heap (~1 KB per ply).
+  EvalStack eval{static_cast<size_t>(MAX_PLY) + 1};
+  eval.reset(pos);
+  SearchContext ctx{.limits = limits, .tt = &tt, .stop = &stop, .eval = &eval};
   for (int d = 1; d <= limits.depth; ++d) {
     int32_t delta{ASPIRATION_DELTA};
     int32_t alpha{-INF};

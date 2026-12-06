@@ -5,7 +5,6 @@
 #include <chess_ai/core/types.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <utility>
 
 #include "zobrist_key.hpp"
 
@@ -42,15 +41,6 @@ constexpr auto offset(Square sq, int off) -> Square {
 // Square offset of one rank toward the opponent, from `color`'s perspective.
 constexpr auto forward(Color color) -> int {
   return color == Color::WHITE ? 8 : -8;
-}
-
-// Rook squares for a castling move whose king lands on `king_to`.
-constexpr auto castlingRookMove(Move move) -> std::pair<Square, Square> {
-  const Square king_to = move.to();
-  if (move.flag() == MoveFlag::CASTLE_KINGSIDE) {
-    return {offset(king_to, 1), offset(king_to, -1)};
-  }
-  return {offset(king_to, -2), offset(king_to, 1)};
 }
 
 }  // namespace

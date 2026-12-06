@@ -9,9 +9,14 @@
 #include <cstdint>
 #include <limits>
 
-constexpr int MAX_DEPTH{12};
 constexpr int32_t MATE{31000};
 constexpr int32_t MAX_PLY{128};
+// Iterative deepening bound when no `go depth` given: time, node limit or
+// `stop` ends real searches first. TT stores depth as int8_t; a node's depth,
+// check extensions included, never exceeds the root depth.
+constexpr int MAX_DEPTH{MAX_PLY - 1};
+static_assert(MAX_DEPTH <=
+              std::numeric_limits<decltype(TTEntry::depth)>::max());
 
 struct SearchLimits {
   int depth{MAX_DEPTH};

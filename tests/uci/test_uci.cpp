@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chess_ai/board/position.hpp>
+#include <chess_ai/search/search.hpp>
 #include <chess_ai/uci/move_conv.hpp>
 #include <chess_ai/uci/uci.hpp>
 #include <cstddef>
@@ -28,6 +29,9 @@ constexpr std::string_view AFTER_E4{
 constexpr std::string_view AFTER_E4_E5{
     "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
 };
+// Every iteration costs a few nodes (each reply is an insufficient-material
+// draw), so a search with time left ends only at its depth bound.
+constexpr std::string_view BARE_KINGS{"4k3/8/8/8/8/8/8/4K3 w - - 0 1"};
 
 // Feeds `script` to the UCI loop and returns everything it printed.
 auto run(std::string_view script) -> std::string {
@@ -84,9 +88,8 @@ struct LegalCase {
 }
 
 // Node limit appended to every time-limited `go`. A deadline that never
-// reaches the search runs into this limit (startpos to `MAX_DEPTH` 12 takes
-// ~3.7M nodes; keep the guard well below that), a working one stops far below
-// it. Node counts do not depend on machine load, unlike wall-clock checks
+// reaches the search runs into this limit, a working one stops far below it.
+// Node counts do not depend on machine load, unlike wall-clock checks
 // (budget math itself is tested exactly in test_time_manager.cpp).
 constexpr uint64_t NODE_GUARD{1000000};
 
@@ -110,6 +113,18 @@ auto reportedNodes(const std::string& output) -> uint64_t {
 // NOLINTNEXTLINE(readability-identifier-naming) Google GTest uses this name
 [[maybe_unused]] void PrintTo(const TimeCase& param, std::ostream* out) {
   *out << param.name << " '" << param.position << "' '" << param.go << '\'';
+}
+
+// `go` is the go line for BARE_KINGS; `depth` is the depth it must report.
+struct DepthCase {
+  std::string_view name;
+  std::string_view go;
+  int depth{};
+};
+
+// NOLINTNEXTLINE(readability-identifier-naming) Google GTest uses this name
+[[maybe_unused]] void PrintTo(const DepthCase& param, std::ostream* out) {
+  *out << param.name << " '" << param.go << '\'';
 }
 
 // `bestmoves` is how many "bestmove " lines `script` must print.
@@ -470,6 +485,38 @@ INSTANTIATE_TEST_SUITE_P(TimeLimits, UciTimeTest,
                              -> std::string {
                            return std::string(info.param.name);
                          });
+
+class UciDepthTest : public testing::TestWithParam<DepthCase> {};
+
+TEST_P(UciDepthTest, ReportsExpectedDepth) {
+  const DepthCase& param = GetParam();
+  const std::string output{
+      run(std::format("position fen {}\n{}\n", BARE_KINGS, param.go)),
+  };
+  EXPECT_NE(output.find(std::format("info depth {} ", param.depth)),
+            std::string::npos)
+      << "output:\n"
+      << output;
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Depths, UciDepthTest,
+    testing::Values(
+        // Time left: no fixed default depth may end the search early.
+        DepthCase{
+            .name = "ClockSearchReachesMaxDepth",
+            .go = "go wtime 60000 btime 60000",
+            .depth = MAX_DEPTH,
+        },
+        // Former depth cap was 12.
+        DepthCase{
+            .name = "GoDepthAboveFormerCap",
+            .go = "go depth 20",
+            .depth = 20,
+        }),
+    [](const testing::TestParamInfo<DepthCase>& info) -> std::string {
+      return std::string(info.param.name);
+    });
 
 class UciBestMoveCountTest : public testing::TestWithParam<BestMoveCountCase> {
 };

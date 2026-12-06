@@ -57,7 +57,7 @@ add_engine_module(eval chess_board chess_nnue)
 add_engine_module(search chess_eval chess_movegen)
 add_engine_module(uci chess_search)
 target_compile_definitions(
-  chess_eval PRIVATE NET_PATH="${PROJECT_SOURCE_DIR}/nets/run2_e5.nnue")
+  chess_eval PRIVATE NET_PATH="${PROJECT_SOURCE_DIR}/nets/run3c_e18.nnue")
 target_link_libraries(chess_uci PRIVATE Threads::Threads)
 
 # Whole engine, for main, tests and tools that use most of it.

@@ -109,7 +109,9 @@ enum class CastlingRights : uint8_t {
   return static_cast<Piece>(1 + (static_cast<uint8_t>(col) * 6) +
                             static_cast<uint8_t>(pt));
 }
+// Precondition: `piece != Piece::NONE`.
 [[nodiscard]] constexpr auto colorOf(Piece piece) -> Color {
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) precondition
   return static_cast<Color>((static_cast<uint8_t>(piece) - 1) / 6);
 }
 [[nodiscard]] constexpr auto typeOf(Piece piece) -> PieceType {

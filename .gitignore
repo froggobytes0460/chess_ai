@@ -14,3 +14,4 @@ data/
 
 # NNUE nets
 nets/*.pt
+.direnv/

@@ -55,6 +55,14 @@
         "build_trainer": true,
         "build_tools": true
       }
+    },
+    {
+      "name": "lsp",
+      "description": "Configure-only: compile_commands.json for clangd covering src, tests, tools, trainer.",
+      "inherits": "trainer",
+      "cacheVariables": {
+        "generate_tests": true
+      }
     }
   ],
   "buildPresets": [

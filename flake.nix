@@ -20,6 +20,9 @@
           python3
           libtorch-bin # only needed for -Dbuild_trainer=ON
         ];
+
+        # Let the gcc wrapper keep -march=native (release/profile presets).
+        NIX_ENFORCE_NO_NATIVE = 0;
       };
     };
 }

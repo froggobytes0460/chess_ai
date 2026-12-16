@@ -208,6 +208,13 @@ INSTANTIATE_TEST_SUITE_P(
             .present = true,
         },
         ResponseCase{
+            .name = "MoveOverheadOption",
+            .script = "uci\n",
+            .expected = "option name Move Overhead type spin default 50 "
+                        "min 0 max 5000\n",
+            .present = true,
+        },
+        ResponseCase{
             .name = "EvalFileLoaded",
             .script = "setoption name EvalFile value " NET_PATH "\n",
             .expected = "info string EvalFile loaded ",
@@ -384,6 +391,19 @@ INSTANTIATE_TEST_SUITE_P(
             .name = "EvalFileErrorKeepsNet",
             .script = "setoption name EvalFile value /nonexistent.nnue\n"
                       "go depth 3\n",
+            .fen = STARTPOS,
+        },
+        LegalCase{
+            .name = "SetMoveOverhead",
+            .script = "setoption name Move Overhead value 300\n"
+                      "go wtime 1000 btime 1000\n",
+            .fen = STARTPOS,
+        },
+        // Overhead clamps to 5000, above the whole clock: budget 1 ms.
+        LegalCase{
+            .name = "SetMoveOverheadClamped",
+            .script = "setoption name Move Overhead value 99999\n"
+                      "go wtime 1000 btime 1000\n",
             .fen = STARTPOS,
         },
         LegalCase{

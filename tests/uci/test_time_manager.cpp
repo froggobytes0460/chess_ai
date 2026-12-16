@@ -26,7 +26,21 @@ class TimeBudgetTest : public testing::TestWithParam<BudgetCase> {};
 
 TEST_P(TimeBudgetTest, ReturnsExpectedBudget) {
   const BudgetCase& param{GetParam()};
-  EXPECT_EQ(timeBudgetMs(param.tc, param.stm), param.expected);
+  EXPECT_EQ(timeBudgetMs(param.tc, param.stm, MOVE_OVERHEAD_DEFAULT_MS),
+            param.expected);
+}
+
+// 60 / 30 + 100000 / 2 capped to 60 - 20 (default overhead would give 10).
+TEST(TimeBudgetOverheadTest, CapUsesGivenOverhead) {
+  const TimeControl tc{
+      .movetime = std::nullopt,
+      .wtime = 60,
+      .btime = 60,
+      .winc = 100000,
+      .binc = 100000,
+      .movestogo = 0,
+  };
+  EXPECT_EQ(timeBudgetMs(tc, Color::WHITE, 20), 40);
 }
 
 INSTANTIATE_TEST_SUITE_P(

@@ -5,11 +5,11 @@
 #include <optional>
 
 namespace {
-constexpr int64_t MOVE_OVERHEAD_MS{50};
 constexpr int64_t DEFAULT_MOVES_TO_GO{30};
 }  // namespace
 
-auto timeBudgetMs(const TimeControl& tc, Color stm) -> std::optional<int64_t> {
+auto timeBudgetMs(const TimeControl& tc, Color stm, int64_t overhead_ms)
+    -> std::optional<int64_t> {
   if (tc.movetime.has_value()) {
     return tc.movetime;
   }
@@ -21,6 +21,6 @@ auto timeBudgetMs(const TimeControl& tc, Color stm) -> std::optional<int64_t> {
   const int64_t inc{is_white ? tc.winc : tc.binc};
   const int64_t mtg{tc.movestogo > 0 ? tc.movestogo : DEFAULT_MOVES_TO_GO};
   int64_t budget{(*time / mtg) + (inc / 2)};
-  budget = std::min(budget, *time - MOVE_OVERHEAD_MS);
+  budget = std::min(budget, *time - overhead_ms);
   return std::max<int64_t>(budget, 1);
 }

@@ -40,6 +40,7 @@ struct Engine {
   std::atomic<bool> stop{false};
   std::jthread worker;
   bool infinite{false};
+  int64_t move_overhead_ms{MOVE_OVERHEAD_DEFAULT_MS};
 };
 
 template <typename T>
@@ -137,27 +138,33 @@ void setEvalFile(Engine& eng, std::istringstream& args, std::ostream& out) {
   }
 }
 
-// `setoption name <id> [value <x>]`; unknown options and bad values ignored.
+// `setoption name <id> value <x>`; `<id>` may contain spaces. Unknown options
+// and bad values ignored.
 void handleSetOption(Engine& eng, std::istringstream& args, std::ostream& out) {
   std::string token;
-  std::string name;
-  args >> token >> name;
-  if (token != "name" || (name != "Hash" && name != "EvalFile")) {
+  if (!(args >> token) || token != "name") {
     return;
   }
-  if (!(args >> token) || token != "value") {
+  std::string name;
+  while (args >> token && token != "value") {
+    name += name.empty() ? token : ' ' + token;
+  }
+  if (token != "value") {
     return;
   }
   if (name == "EvalFile") {
     setEvalFile(eng, args, out);
-    return;
+  } else if (name == "Hash") {
+    if (const auto mb{readOpt<int64_t>(args)}) {
+      stopEngine(eng);
+      eng.tt.resize(
+          static_cast<size_t>(std::clamp(*mb, HASH_MIN_MB, HASH_MAX_MB)));
+    }
+  } else if (name == "Move Overhead") {
+    // Read only by the next `go`; a running search keeps its deadline.
+    eng.move_overhead_ms = readClamped(
+        args, MOVE_OVERHEAD_MIN_MS, MOVE_OVERHEAD_MAX_MS, eng.move_overhead_ms);
   }
-  const auto mb{readOpt<int64_t>(args)};
-  if (!mb) {
-    return;
-  }
-  stopEngine(eng);
-  eng.tt.resize(static_cast<size_t>(std::clamp(*mb, HASH_MIN_MB, HASH_MAX_MB)));
 }
 
 void handleBench(Engine& eng, std::istringstream& args, std::ostream& out) {
@@ -204,7 +211,8 @@ void handleGo(Engine& eng, std::istringstream& args, std::ostream& out) {
   }
 
   const auto start{std::chrono::steady_clock::now()};
-  if (const auto budget{timeBudgetMs(tc, eng.pos.sideToMove())}) {
+  if (const auto budget{
+          timeBudgetMs(tc, eng.pos.sideToMove(), eng.move_overhead_ms)}) {
     limits.deadline = start + std::chrono::milliseconds(*budget);
   }
 
@@ -248,6 +256,11 @@ void uciLoop(std::istream& in_stream, std::ostream& out_stream) {
                  HASH_DEFAULT_MB, HASH_MIN_MB, HASH_MAX_MB)
           << "option name EvalFile type string default " << defaultEvalFile()
           << '\n'
+          << std::format(
+                 "option name Move Overhead type spin default "
+                 "{} min {} max {}\n",
+                 MOVE_OVERHEAD_DEFAULT_MS, MOVE_OVERHEAD_MIN_MS,
+                 MOVE_OVERHEAD_MAX_MS)
           << "uciok" << std::endl;
     } else if (cmd == "isready") {
       std::osyncstream{out_stream} << "readyok" << std::endl;
